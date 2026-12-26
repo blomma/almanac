@@ -226,3 +226,7 @@ wscript               Build rules, usually no need to edit
 How to write and use plugins: <https://developer.repebble.com/guides/plugins/preview/>
 
 Full SDK docs, tutorials, and API reference: <https://developer.repebble.com>
+
+## License
+
+[MIT](LICENSE)
