@@ -1,0 +1,28 @@
+# Pebble SDK / waf build output
+/build/
+.lock-waf*
+.waf*/
+*.pbw
+__pycache__/
+*.pyc
+
+# Node (pkjs tooling)
+node_modules/
+npm-debug.log*
+
+# clangd / editor tooling (machine-specific absolute paths)
+compile_commands.json
+.cache/
+CMakeLists.txt
+.idea/
+.vscode/
+*.swp
+*~
+
+# macOS
+.DS_Store
+._*
+
+# Local secrets and agent settings
+.env
+.claude/settings.local.json

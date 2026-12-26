@@ -1,0 +1,188 @@
+{
+    "name": "almanac",
+    "author": "Mikael Hultgren",
+    "version": "1.0.0",
+    "keywords": [
+        "pebble-plugin",
+        "astronomy",
+        "sun",
+        "moon"
+    ],
+    "private": true,
+    "dependencies": {},
+    "pebble": {
+        "displayName": "Almanac",
+        "uuid": "6f784457-fd8a-48c2-bbeb-2ba438fb8c45",
+        "sdkVersion": "3",
+        "projectType": "plugin",
+        "plugin": {
+            "description": "The sun and moon for each of the user's weather locations, computed on the phone without a network: sunrise, sunset, twilight, day length and the week ahead; moonrise, moonset, phase, illumination and the next new and full moon; and where both stand in the sky now.",
+            "script": "src/plugin/index.js",
+            "sources": [
+                {
+                    "category": "astronomy",
+                    "items": [
+                        "sun"
+                    ],
+                    "properties": {
+                        "name": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "hemisphere": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "sunrise": [
+                            "timestamp"
+                        ],
+                        "sunset": [
+                            "timestamp"
+                        ],
+                        "solar_noon": [
+                            "timestamp"
+                        ],
+                        "civil_dawn": [
+                            "timestamp"
+                        ],
+                        "civil_dusk": [
+                            "timestamp"
+                        ],
+                        "next_sunrise": [
+                            "timestamp"
+                        ],
+                        "next_sunset": [
+                            "timestamp"
+                        ],
+                        "day_length": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "is_up": [
+                            "boolean",
+                            "shortText",
+                            "longText"
+                        ],
+                        "altitude": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "azimuth": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "direction": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "hour_angle": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "daily_sunrise": [
+                            "series.timestamp"
+                        ],
+                        "daily_sunset": [
+                            "series.timestamp"
+                        ]
+                    },
+                    "supportsMultiple": true,
+                    "callerPermissions": [
+                        "Location"
+                    ],
+                    "suggestedRefreshIntervalSec": 300
+                },
+                {
+                    "category": "astronomy",
+                    "items": [
+                        "moon"
+                    ],
+                    "properties": {
+                        "name": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "hemisphere": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "moonrise": [
+                            "timestamp"
+                        ],
+                        "moonset": [
+                            "timestamp"
+                        ],
+                        "next_moonrise": [
+                            "timestamp"
+                        ],
+                        "next_moonset": [
+                            "timestamp"
+                        ],
+                        "phase": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "phase_code": [
+                            "longText"
+                        ],
+                        "illumination": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "age": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "next_new_moon": [
+                            "timestamp"
+                        ],
+                        "next_full_moon": [
+                            "timestamp"
+                        ],
+                        "altitude": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "azimuth": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "direction": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "hour_angle": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ]
+                    },
+                    "supportsMultiple": true,
+                    "callerPermissions": [
+                        "Location"
+                    ],
+                    "suggestedRefreshIntervalSec": 300
+                }
+            ]
+        },
+        "usesPermissions": [
+            {
+                "name": "Location",
+                "reason": "To work out the sun and moon for your weather locations, including where you are",
+                "required": true
+            }
+        ]
+    },
+    "scripts": {
+        "test": "node --test"
+    }
+}
