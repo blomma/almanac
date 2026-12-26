@@ -183,6 +183,7 @@
         ]
     },
     "scripts": {
-        "test": "node --test"
+        "test": "node --test",
+        "release": "npx --yes commit-and-tag-version@13.6.2"
     }
 }

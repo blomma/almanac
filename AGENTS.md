@@ -52,6 +52,7 @@ test/host.js          - Stands in for the Pebble app, and applies its checks to 
 test/*.test.js        - The tests: accuracy against PyEphem, and what is answered
 test/reference.json   - PyEphem's results. Generated: do not edit it by hand
 tools/reference.py    - Writes test/reference.json
+.versionrc.json       - What `npm run release` runs; see "Releasing" in `README.md`
 wscript               - Build rules, usually no need to edit
 ```
 

@@ -187,6 +187,29 @@ pebble install --emulator emery --logs path/to/7-bit.pbw
 
 The emulator doesn't give plugins the weather locations (as of `pebble-tool` 5.5.1), so there you get the current position only.
 
+## Releasing
+
+The version in `package.json` follows [Semantic Versioning](https://semver.org) and is worked out from the commit messages since the last release, which follow [Conventional Commits](https://www.conventionalcommits.org):
+
+- **Major**: a commit with `!` after its type, such as `feat!:`, or a `BREAKING CHANGE:` footer
+- **Minor**: a `feat:` commit
+- **Patch**: anything else
+
+Commit your work first. Then run:
+
+```sh
+npm run release -- --dry-run          # show what it would do
+npm run release                       # make the release
+git push --follow-tags origin main
+pebble build                          # the .pbw with the new version
+```
+
+This first runs the tests and builds the plugin, and stops if either fails. It then sets the version, adds the changes to `CHANGELOG.md`, commits both and tags the commit, such as `v1.1.0`. To choose the version yourself, use `npm run release -- --release-as 1.2.0`.
+
+Do not use `--prerelease`: the Pebble SDK does not build versions such as `1.2.0-beta.1`.
+
+The settings are in `.versionrc.json`.
+
 ## Project layout
 
 ```
@@ -194,6 +217,7 @@ package.json          Project metadata, and what the plugin serves, under pebble
 src/plugin/index.js   The whole plugin
 test/                 The tests, and the stand-in for the Pebble app that they use
 tools/                The script that writes the reference cases
+.versionrc.json       What a release runs: the tests, the build and the formatting of the changelog
 wscript               Build rules, usually no need to edit
 ```
 
