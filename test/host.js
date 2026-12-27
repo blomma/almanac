@@ -8,12 +8,14 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.join(__dirname, "..");
-const manifest = JSON.parse(
+const { pebble: manifest, pluginFiles } = JSON.parse(
     fs.readFileSync(path.join(root, "package.json"), "utf8")
-).pebble;
-const script = new vm.Script(
-    fs.readFileSync(path.join(root, manifest.plugin.script), "utf8")
 );
+// Joined as wscript does it, so that the tests don't need a build.
+const joined = pluginFiles
+    .map((file) => fs.readFileSync(path.join(root, file), "utf8"))
+    .join("\n");
+const script = new vm.Script(joined, { filename: manifest.plugin.script });
 
 /** A `preferences/weather_location` instance; without coordinates, the current-location one. */
 function location(instanceId, name, latitude, longitude) {
@@ -163,4 +165,4 @@ function checkSeries({ start, stepSec, ...shapes }, declared, where) {
     }
 }
 
-module.exports = { ask, location, manifest };
+module.exports = { ask, location, manifest, joined };

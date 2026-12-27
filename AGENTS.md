@@ -47,24 +47,25 @@ Without a window server (e.g. headless Linux, Docker, CI), add `--vnc` to every 
 
 ```
 package.json          - What the plugin serves and which permissions it needs, under `pebble`
-src/plugin/index.js   - The whole plugin
+src/plugin/*.js       - The plugin. `pluginFiles` in package.json lists the files in the order they are joined
 test/host.js          - Stands in for the Pebble app, and applies its checks to the answers
 test/*.test.js        - The tests: accuracy against JPL's DE440, and what is answered
 test/reference.json   - DE440's results. Generated: do not edit it by hand
 tools/reference.py    - Writes test/reference.json
 .versionrc.json       - What `npm run release` runs; see "Releasing" in `README.md`
-wscript               - Build rules, usually no need to edit
+wscript               - Build rules: joins the plugin's files into build/plugin.js
 ```
 
 ## Architecture
 
-`src/plugin/index.js` goes from the general to the particular:
+A plugin is a single script and there is no `require`, so `wscript` joins the files into `build/plugin.js`, and `test/host.js` does the same for the tests. The files share one scope: a name defined at the top level of one can be used in those after it, and can't be defined twice. They go from the general to the particular:
 
-1. **Astronomy**: angles, time, where the sun and moon are, how they are seen from a place, rising and setting, the solar day and the phase of the moon. Angles are in degrees and moments in epoch milliseconds.
-2. **Shapes**: turn results into what the app accepts, such as `timestamp` (in epoch seconds) and `shortText`.
-3. **`SOURCES`**: one function per property, so that only those an app asks for are computed. One that returns `undefined` is left out of the answer.
-4. **Places**: the weather locations from the Preferences plugin, and the phone's position.
-5. **Answering**: the handler passed to `Pebble.registerSourceHandler`.
+1. **`astronomy.js`**: angles, time, where the sun and moon are, how they are seen from a place, rising and setting, the solar day and the phase of the moon. Angles are in degrees and moments in epoch milliseconds. It knows nothing about Pebble.
+2. **`index.js`**:
+    - **Shapes**: turn results into what the app accepts, such as `timestamp` (in epoch seconds) and `shortText`.
+    - **`SOURCES`**: one function per property, so that only those an app asks for are computed. One that returns `undefined` is left out of the answer.
+    - **Places**: the weather locations from the Preferences plugin, and the phone's position.
+    - **Answering**: the handler passed to `Pebble.registerSourceHandler`.
 
 ## What a plugin can't do
 
@@ -88,5 +89,5 @@ The Pebble app itself is at [coredevices/mobileapp](https://github.com/coredevic
 
 ## Development Best Practices
 
-- **Comments:** Write them for a reader who is new to Pebble plugins and to astronomy, and wants to change the code themselves. Say in short, plain sentences what happens and why, and explain an idea once, where it first matters. Name the chapter of Meeus that a formula comes from. Don't repeat what a line plainly says, and update the comments when the code under them changes. `src/plugin/index.js` opens with a guide to the file: what a plugin is, where to start and what each part does. Keep it in step.
+- **Comments:** Write them for a reader who is new to Pebble plugins and to astronomy, and wants to change the code themselves. Say in short, plain sentences what happens and why, and explain an idea once, where it first matters. Name the chapter of Meeus that a formula comes from. Don't repeat what a line plainly says, and update the comments when the code under them changes. Each file in `src/plugin/` opens with a guide to it, and `index.js` also with what a plugin is and where to start. Keep them in step.
 - **Accuracy:** After a change to the astronomy, compare the results with the table under "Accuracy" in `README.md`, and update it if they moved. Don't loosen a test's tolerance to make it pass.

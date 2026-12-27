@@ -175,6 +175,8 @@ pebble install --phone <ip>                       # install to a paired phone
 
 `test/` runs the plugin as the Pebble app would, and applies the app's checks to the answers. `tools/reference.py` writes `test/reference.json`, DE440's side of the comparison. The first time, it downloads 32 MB of JPL's data into `.cache/`, which git ignores.
 
+A plugin is a single script, so `pebble build` joins the files that `pluginFiles` in `package.json` lists into `build/plugin.js`. Line numbers in the log are for that file.
+
 To try it in an emulator, install it next to an app that reads it, such as 7-bit, and say where the phone is:
 
 ```sh
@@ -213,12 +215,13 @@ The settings are in `.versionrc.json`.
 ## Project layout
 
 ```
-package.json          Project metadata, and what the plugin serves, under pebble.plugin
-src/plugin/index.js   The whole plugin
-test/                 The tests, and the stand-in for the Pebble app that they use
-tools/                The script that writes the reference cases
-.versionrc.json       What a release runs: the tests, the build and the formatting of the changelog
-wscript               Build rules, usually no need to edit
+package.json              Project metadata, and what the plugin serves, under pebble.plugin
+src/plugin/astronomy.js   Where the sun and moon are, and when things happen
+src/plugin/index.js       The sources, the places, and answering requests
+test/                     The tests, and the stand-in for the Pebble app that they use
+tools/                    The script that writes the reference cases
+.versionrc.json           What a release runs: the tests, the build and the formatting of the changelog
+wscript                   Build rules: joins the files of the plugin into one
 ```
 
 ## Documentation

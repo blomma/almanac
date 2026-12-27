@@ -11,6 +11,10 @@
     ],
     "private": true,
     "dependencies": {},
+    "pluginFiles": [
+        "src/plugin/astronomy.js",
+        "src/plugin/index.js"
+    ],
     "pebble": {
         "displayName": "Almanac",
         "uuid": "6f784457-fd8a-48c2-bbeb-2ba438fb8c45",
@@ -18,7 +22,7 @@
         "projectType": "plugin",
         "plugin": {
             "description": "The sun and moon for each of the user's weather locations, computed on the phone without a network: sunrise, sunset, twilight, day length and the week ahead; moonrise, moonset, phase, illumination and the next new and full moon; and where both stand in the sky now.",
-            "script": "src/plugin/index.js",
+            "script": "build/plugin.js",
             "sources": [
                 {
                     "category": "astronomy",
