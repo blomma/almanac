@@ -153,13 +153,13 @@ The calculations take a few milliseconds for one place, and up to some tens for 
 
 ## Accuracy
 
-The formulas are from Jean Meeus, _Astronomical Algorithms_, with parallax for the place. The tests compare them with [PyEphem](https://rhodesmill.org/pyephem/) at eight places from Longyearbyen to Sydney, at ten moments through the seasons:
+The formulas are from Jean Meeus, _Astronomical Algorithms_, with parallax for the place. The tests compare them with [DE440](https://ssd.jpl.nasa.gov/planets/eph_export.html), the positions that NASA's Jet Propulsion Laboratory (JPL) works out from measurements, read with [Skyfield](https://rhodesmill.org/skyfield/). They do so at eight places from Longyearbyen to Sydney, at ten moments through the seasons:
 
 | Furthest apart                  |            |
 | ------------------------------- | ---------- |
-| sunrise, sunset, twilight, noon | 3 seconds  |
-| moonrise, moonset               | 6 seconds  |
-| new and full moon               | 27 seconds |
+| sunrise, sunset, twilight, noon | 4 seconds  |
+| moonrise, moonset               | 3 seconds  |
+| new and full moon               | 23 seconds |
 | altitude, azimuth, hour angle   | 0.01°      |
 
 That is between two calculations. A real sunrise can be minutes off either, as hills, your height and the weather are not included. Within a few kilometres of the poles, where the sun and moon skim along the horizon, rise and set times can differ by more than a minute.
@@ -173,7 +173,7 @@ uv run tools/reference.py                         # only to change the reference
 pebble install --phone <ip>                       # install to a paired phone
 ```
 
-`test/` runs the plugin as the Pebble app would, and applies the app's checks to the answers. `tools/reference.py` writes `test/reference.json`, PyEphem's side of the comparison.
+`test/` runs the plugin as the Pebble app would, and applies the app's checks to the answers. `tools/reference.py` writes `test/reference.json`, DE440's side of the comparison. The first time, it downloads 32 MB of JPL's data into `.cache/`, which git ignores.
 
 To try it in an emulator, install it next to an app that reads it, such as 7-bit, and say where the phone is:
 

@@ -49,8 +49,8 @@ Without a window server (e.g. headless Linux, Docker, CI), add `--vnc` to every 
 package.json          - What the plugin serves and which permissions it needs, under `pebble`
 src/plugin/index.js   - The whole plugin
 test/host.js          - Stands in for the Pebble app, and applies its checks to the answers
-test/*.test.js        - The tests: accuracy against PyEphem, and what is answered
-test/reference.json   - PyEphem's results. Generated: do not edit it by hand
+test/*.test.js        - The tests: accuracy against JPL's DE440, and what is answered
+test/reference.json   - DE440's results. Generated: do not edit it by hand
 tools/reference.py    - Writes test/reference.json
 .versionrc.json       - What `npm run release` runs; see "Releasing" in `README.md`
 wscript               - Build rules, usually no need to edit

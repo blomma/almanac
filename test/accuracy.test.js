@@ -1,10 +1,11 @@
-// The plugin against PyEphem (test/reference.json, from tools/reference.py): eight places from the
-// Arctic to Sydney, through the seasons, polar day and polar night included.
+// The plugin against DE440, NASA JPL's positions of the sun and moon (test/reference.json, from
+// tools/reference.py): eight places from the Arctic to Sydney, through the seasons, polar day and polar
+// night included.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { ask, location } = require("./host.js");
-const { cases, pyephem } = require("./reference.json");
+const { cases, source } = require("./reference.json");
 
 // How far off a result may be. The real differences are far smaller: the list printed at the end has
 // them, and the table under "Accuracy" in README.md is made from it.
@@ -15,7 +16,7 @@ const worst = {}; // the largest difference seen for each name
 function near(name, actual, expected, tolerance) {
     const off = Math.abs(actual - expected);
     worst[name] = Math.max(worst[name] || 0, off);
-    assert.ok(off <= tolerance, `${name}: ${actual}, PyEphem says ${expected}`);
+    assert.ok(off <= tolerance, `${name}: ${actual}, DE440 says ${expected}`);
 }
 
 function moment(name, property, expected) {
@@ -25,7 +26,7 @@ function moment(name, property, expected) {
             undefined,
             `${name} doesn't happen, but got one`
         );
-    assert.ok(property, `${name} is missing; PyEphem says ${expected}`);
+    assert.ok(property, `${name} is missing; DE440 says ${expected}`);
     near(name, property.timestamp.value, expected, MINUTE);
 }
 
@@ -131,7 +132,7 @@ for (const c of cases) {
 }
 
 test.after(() => {
-    console.log(`Furthest from PyEphem ${pyephem}:`);
+    console.log(`Furthest from ${source}:`);
     for (const [name, off] of Object.entries(worst))
         console.log(`  ${name}: ${off.toFixed(4)}`);
 });

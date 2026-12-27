@@ -17,7 +17,7 @@
 //
 // The formulas are from Jean Meeus, "Astronomical Algorithms" (2nd ed.); chapters are given where
 // they're used. Angles are in degrees and moments in epoch milliseconds, unless a name says
-// otherwise. test/ checks the results against PyEphem.
+// otherwise. test/ checks the results against NASA JPL's DE440.
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
