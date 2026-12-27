@@ -66,7 +66,7 @@ A plugin is a single script and there is no `require`, so `wscript` joins the fi
 3. **`index.js`**:
     - **Shapes**: turn results into what the app accepts, such as `timestamp` (in epoch seconds) and `shortText`.
     - **`PLACE_SOURCES`**: the sources that depend on the place. Each has one function per property, so that only those an app asks for are computed. One that returns `undefined` is left out of the answer.
-    - **`SKY_SOURCES`**: the same for sources that are alike everywhere. They need no position, so their callers need no `Location` permission: keep it that way.
+    - **`SKY_SOURCES`**: the same for sources that are alike everywhere. They read neither the weather locations nor the phone's position.
     - **Places**: the weather locations from the Preferences plugin, and the phone's position.
     - **Answering**: the handler passed to `Pebble.registerSourceHandler`.
 
@@ -76,6 +76,7 @@ A plugin is a single script and there is no `require`, so `wscript` joins the fi
 - **Use timers or browser APIs.** There is no `setTimeout`, `setInterval` or DOM, and no `require`. The plugin has `Pebble`, `console`, `localStorage`, `navigator.geolocation`, `fetch` and `WebSocket`. Almanac uses neither of the last two, and declares no `Internet` permission: keep it that way.
 - **Take long.** The app gives a request 20 seconds, and an iPhone app runs scripts without a compiler: measure with `node --jitless`. Keep the timeouts in `currentPosition()` within that.
 - **Serve what isn't declared.** The app drops properties and shapes that `package.json` doesn't list. When you add one, change `package.json`, `PLACE_SOURCES` or `SKY_SOURCES`, and the tables in `README.md` together.
+- **Have a source without `callerPermissions: ["Location"]`.** The weather locations need that permission, and what a plugin reads can reach its callers. So the app refuses to let Almanac read them unless every one of its sources asks for it, those in `SKY_SOURCES` too. The emulator doesn't check this, but `test/host.js` does.
 
 The Pebble app runs the script in JavaScriptCore on iOS and in a locked-down WebView on Android. Passing in Node is not proof that an API exists there.
 

@@ -226,14 +226,6 @@ test("needs no position for what is the same everywhere", async () => {
     assert.equal(answer.instances[0].properties.name.longText.text, "Venus");
     assert.equal(answer.calls.geolocation.length, 0);
     assert.deepEqual(answer.calls.subscribed, []);
-    // An app may then read it without the Location permission.
-    for (const { category, items, callerPermissions } of manifest.plugin
-        .sources)
-        assert.equal(
-            callerPermissions === undefined,
-            category === "astrology" && !items.includes("location"),
-            `${category}/${items[0]}`
-        );
 });
 
 test("gives as many aspects as an app asks for, the closest first", async () => {

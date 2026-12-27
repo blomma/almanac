@@ -2,7 +2,7 @@
 
 A Pebble plugin that tells watchfaces and apps about the sun, the moon and the planets: when they rise and set at each of your weather locations, eclipses, and the zodiac signs, aspects and planetary hours of astrology. Everything is computed on the phone: it asks for no network access and works offline.
 
-It needs the Pebble mobile app 2.0.0 or later, and the `Location` permission. So does an app that reads it, except for the [astrology that is the same everywhere](#the-same-everywhere).
+It needs the Pebble mobile app 2.0.0 or later, and the `Location` permission. So does an app that reads it, whichever source it asks for.
 
 ## Reading it
 
@@ -133,7 +133,7 @@ The day starts at sunrise. Which day of the week it is comes from the sun, as th
 
 ### The same everywhere
 
-These don't depend on where you are, so an app needs no permission to read them. Each has one instance, with the name of the body as `name`.
+These don't depend on where you are, so they also work when the phone doesn't know its position. Each has one instance, with the name of the body as `name`.
 
 `astrology/sun`, `moon`, `mercury`, `venus`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune` and `pluto`:
 
@@ -229,7 +229,7 @@ Two scripts are involved, both on the phone:
 
 1. The watchface opens on the watch, and the Pebble app starts its script.
 2. The script calls `Pebble.subscribeToSource` for a source, such as `astronomy/sun`.
-3. The Pebble app finds the plugin that serves it, and checks that the watchface has the `Location` permission, if the source needs it.
+3. The Pebble app finds the plugin that serves it, and checks that the watchface has the `Location` permission. Every source needs it, also those that are the same everywhere: the app only lets a plugin read the weather locations if all its sources ask that of their callers.
 4. It starts the plugin's script afresh and calls the handler that the script gave to `Pebble.registerSourceHandler`.
 5. The plugin reads the weather locations and finds the phone, if the source and the locations need it, computes the properties asked for and calls `respond.data`. It has 20 seconds.
 6. The Pebble app stops the plugin's script, drops whatever `package.json` doesn't declare, and passes the rest to `onData`.

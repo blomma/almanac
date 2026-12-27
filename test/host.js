@@ -48,6 +48,7 @@ function ask(
             calls.subscribed.push({ ...source });
         Pebble.readSource = async () => {
             if (locations instanceof Error) throw locations;
+            checkRelay();
             return { instances: locations };
         };
     }
@@ -87,6 +88,24 @@ function ask(
 }
 
 // ---------------------------------------------------------------- the app's checks
+
+/**
+ * What a plugin reads can reach the apps that ask it. So the app only lets it read a source that needs
+ * a permission, here the weather locations, if every source of the plugin needs that permission too,
+ * also those that have nothing to do with it (PluginSources.kt). The emulator doesn't check this.
+ */
+function checkRelay() {
+    const open = manifest.plugin.sources.filter(
+        ({ callerPermissions = [] }) => !callerPermissions.includes("Location")
+    );
+    if (open.length)
+        throw Object.assign(
+            new Error(
+                `every source and action of ${manifest.displayName} must require Location of its callers`
+            ),
+            { code: "PERMISSION_DENIED" }
+        );
+}
 
 /** An envelope is the whole answer: its instances, each with properties, each in some shapes. */
 function validate(envelope, request) {
