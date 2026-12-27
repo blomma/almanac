@@ -150,11 +150,15 @@ function checkPoint(shape, value, where) {
 }
 
 function checkSeries({ start, stepSec, ...shapes }, declared, where) {
-    assert.ok(
-        Number.isInteger(start) && Number.isInteger(stepSec) && stepSec > 0,
-        where
-    );
+    // A series may do without these, but not without one of them.
+    if (start !== undefined || stepSec !== undefined)
+        assert.ok(
+            Number.isInteger(start) && Number.isInteger(stepSec) && stepSec > 0,
+            where
+        );
     assert.ok(Object.keys(shapes).length > 0, where);
+    const lengths = Object.values(shapes).map(({ values }) => values.length);
+    assert.equal(new Set(lengths).size, 1, `${where} has uneven values`);
     for (const [shape, { values }] of Object.entries(shapes)) {
         assert.ok(
             declared.includes(`series.${shape}`),

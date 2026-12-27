@@ -383,6 +383,16 @@ def ascendant(place, at):
     return np.where(easterly, degrees, degrees + 180) % 360
 
 
+def upcoming_ascendants(place, now):
+    """The signs that start to rise, up to the first that does so a day or more from now."""
+    found, at = [], now
+    rising = lambda at: sign(ascendant(place, at))
+    while not found or found[-1][0] < now + 1:
+        at = change(rising, at, MINUTE / 2, 2)
+        found.append((at, int(rising(at))))
+    return [{"at": unix(at), "sign": which} for at, which in found]
+
+
 RULERS = ["saturn", "jupiter", "mars", "sun", "venus", "mercury", "moon"]
 WEEKDAYS = ["moon", "mars", "mercury", "jupiter", "venus", "saturn", "sun"]  # Monday first
 
@@ -541,6 +551,7 @@ def case(place, text):
         "location": {
             "ascendant": float(ascendant(place, now)),
             "next_ascendant_change": unix(change(lambda at: sign(ascendant(place, at)), now, MINUTE / 2, 2)),
+            "upcoming_ascendants": upcoming_ascendants(place, now),
             "hour": planetary_hour(place, now),
         },
     }

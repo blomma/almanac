@@ -122,8 +122,12 @@ Lunar eclipses in only the Earth's half-shadow, which hardly show, are left out.
 | `ascendant_degree`                        | `numericValue`, `shortText`, `longText` | degrees into the sign, 0 to 30: `12° Vir`, `12° 34′ Virgo`                                  |
 | `ascendant_longitude`                     | `numericValue`                          | degrees along the whole zodiac, 0 to 360                                                    |
 | `next_ascendant`, `next_ascendant_change` | `shortText`, `longText`; `timestamp`    | the next sign to rise, and when                                                             |
+| `upcoming_ascendants`                     | `series.shortText`, `series.longText`   | the signs to rise in the next 24 hours and the first one after, in order                    |
+| `upcoming_ascendant_changes`              | `series.timestamp`                      | when each of those starts to rise                                                           |
 | `day_ruler`, `hour_ruler`                 | `shortText`, `longText`                 | the planet that rules the day and the planetary hour: `Venus`                               |
 | `hour_start`, `hour_end`                  | `timestamp`                             | the planetary hour: a twelfth of the time from sunrise to sunset, or from sunset to sunrise |
+
+The two series are as long as each other, and have no `start` or `stepSec`, as signs take unequal times to rise. With `ascendant`, they let an app show the right sign for a day without asking again.
 
 The day starts at sunrise. Which day of the week it is comes from the sun, as the plugin doesn't know the time zone. That is a day off in the few places with a clock from the other side of the date line, such as Samoa and Tonga. Polar day and night have no planetary hours.
 

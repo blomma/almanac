@@ -150,19 +150,30 @@ function ascendant(place, ms) {
 }
 
 /**
- * When the next sign starts to rise, and which: { at, sign }. A sign takes some two hours, but far
- * north or south some pass in minutes.
+ * The signs that rise next, in order, and when each starts to: a list of { at, sign }. It has those of
+ * the next 24 hours and the first one after, so that it is known all that time when a sign ends.
+ *
+ * A sign takes some two hours, but far north or south some pass in minutes and others don't rise at
+ * all. The next day goes almost the same way, so that first one after comes within two days.
  */
-function nextAscendant(place, now) {
+function upcomingAscendants(place, now) {
     const signAt = (ms) => signOf(ascendant(place, ms));
-    const sign = signAt(now);
-    for (let to = now + MINUTE; to < now + 2 * DAY; to += MINUTE) {
-        if (signAt(to) !== sign) {
-            const at = changeBetween(signAt, to - MINUTE, to);
-            return { at, sign: signAt(at) };
+    const changes = [];
+    let sign = signAt(now);
+    let from = now;
+    while (from < now + 2 * DAY) {
+        const to = from + MINUTE;
+        if (signAt(to) === sign) {
+            from = to;
+            continue;
         }
+        const at = changeBetween(signAt, from, to);
+        sign = signAt(at);
+        changes.push({ at, sign });
+        if (at >= now + DAY) break;
+        from = at; // not `to`: another sign may start before that
     }
-    return undefined;
+    return changes;
 }
 
 // ---------------------------------------------------------------- planetary hours

@@ -380,6 +380,13 @@
                         "next_ascendant_change": [
                             "timestamp"
                         ],
+                        "upcoming_ascendants": [
+                            "series.shortText",
+                            "series.longText"
+                        ],
+                        "upcoming_ascendant_changes": [
+                            "series.timestamp"
+                        ],
                         "day_ruler": [
                             "shortText",
                             "longText"

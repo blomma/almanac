@@ -335,13 +335,30 @@ const PLACE_SOURCES = {
         eclipseProperties(lazy(() => nextLunarEclipse(place, now))),
 
     "astrology/location"(place, now) {
-        const next = lazy(() => nextAscendant(place, now));
+        const upcoming = lazy(() => upcomingAscendants(place, now));
+        const next = () => upcoming()[0];
         const hour = lazy(() => planetaryHour(place, now) || {});
         const ruler = (name) => name && bodyName(name);
         return {
             ...zodiac("ascendant", () => ascendant(place, now)),
             next_ascendant: () => next() && sign(next().sign),
             next_ascendant_change: () => timestamp(next() && next().at),
+            // Two series that go together. They don't come at even steps, so there is no start or step.
+            upcoming_ascendants: () => ({
+                series: {
+                    shortText: { values: upcoming().map((c) => c.sign.short) },
+                    longText: { values: upcoming().map((c) => c.sign.long) },
+                },
+            }),
+            upcoming_ascendant_changes: () => ({
+                series: {
+                    timestamp: {
+                        values: upcoming().map((c) =>
+                            Math.round(c.at / SECOND)
+                        ),
+                    },
+                },
+            }),
             day_ruler: () => ruler(hour().dayRuler),
             hour_ruler: () => ruler(hour().ruler),
             hour_start: () => timestamp(hour().start),

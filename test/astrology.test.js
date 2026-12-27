@@ -31,6 +31,21 @@ const SIGN_CHANGE = {
     pluto: 5 * DAY,
 };
 
+const SIGNS = [
+    "Aries",
+    "Taurus",
+    "Gemini",
+    "Cancer",
+    "Leo",
+    "Virgo",
+    "Libra",
+    "Scorpio",
+    "Sagittarius",
+    "Capricorn",
+    "Aquarius",
+    "Pisces",
+];
+
 for (const c of cases) {
     const when = new Date(c.now * 1000).toISOString().slice(0, 16);
     const host = {
@@ -58,6 +73,24 @@ for (const c of cases) {
             p.next_ascendant_change,
             c.location.next_ascendant_change
         );
+        const upcoming = p.upcoming_ascendants.series.longText.values;
+        const changes = p.upcoming_ascendant_changes.series.timestamp.values;
+        assert.deepEqual(
+            upcoming,
+            c.location.upcoming_ascendants.map((one) => SIGNS[one.sign])
+        );
+        assert.equal(changes.length, upcoming.length);
+        changes.forEach((at, i) =>
+            near(
+                "upcoming_ascendant_changes",
+                at,
+                c.location.upcoming_ascendants[i].at,
+                MINUTE
+            )
+        );
+        // The first is the one that the single properties tell of.
+        assert.equal(upcoming[0], p.next_ascendant.longText.text);
+        assert.equal(changes[0], p.next_ascendant_change.timestamp.value);
         const { hour } = c.location;
         for (const event of ["hour_start", "hour_end"])
             moment(event, p[event], hour && hour[event]);
@@ -71,20 +104,6 @@ for (const c of cases) {
 for (const c of skies) {
     const when = new Date(c.now * 1000).toISOString().slice(0, 16);
     const host = { now: Math.round(c.now * 1000) };
-    const SIGNS = [
-        "Aries",
-        "Taurus",
-        "Gemini",
-        "Cancer",
-        "Leo",
-        "Virgo",
-        "Libra",
-        "Scorpio",
-        "Sagittarius",
-        "Capricorn",
-        "Aquarius",
-        "Pisces",
-    ];
 
     for (const [name, expected] of Object.entries(c.bodies)) {
         test(`${name} in the zodiac, ${when}`, async () => {
