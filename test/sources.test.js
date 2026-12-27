@@ -29,29 +29,39 @@ test("serves the weather locations, in order and under their ids", async () => {
 });
 
 test("serves every property the manifest declares, in every shape", async () => {
-    for (const source of manifest.plugin.sources) {
-        const request = { category: source.category, item: source.items[0] };
-        const { instances } = await ask(request, {
-            now: NOW,
-            locations: [LONDON],
-        });
-        const served = {};
-        for (const [name, shapes] of Object.entries(instances[0].properties)) {
-            served[name] = Object.entries(shapes).flatMap(([shape, payload]) =>
-                shape === "series"
-                    ? Object.keys(payload)
-                          .filter((k) => k !== "start" && k !== "stepSec")
-                          .map((k) => `series.${k}`)
-                    : [shape]
+    const sorted = (o) =>
+        Object.fromEntries(
+            Object.entries(o)
+                .sort()
+                .map(([k, v]) => [k, [...v].sort()])
+        );
+    for (const { category, items, properties } of manifest.plugin.sources) {
+        for (const item of items) {
+            const { instances } = await ask(
+                { category, item },
+                { now: NOW, locations: [LONDON] }
+            );
+            const served = {};
+            for (const [name, shapes] of Object.entries(
+                instances[0].properties
+            )) {
+                served[name] = Object.entries(shapes).flatMap(
+                    ([shape, payload]) =>
+                        shape === "series"
+                            ? Object.keys(payload)
+                                  .filter(
+                                      (k) => k !== "start" && k !== "stepSec"
+                                  )
+                                  .map((k) => `series.${k}`)
+                            : [shape]
+                );
+            }
+            assert.deepEqual(
+                sorted(served),
+                sorted(properties),
+                `${category}/${item}`
             );
         }
-        const sorted = (o) =>
-            Object.fromEntries(
-                Object.entries(o)
-                    .sort()
-                    .map(([k, v]) => [k, [...v].sort()])
-            );
-        assert.deepEqual(sorted(served), sorted(source.properties));
     }
 });
 
@@ -120,7 +130,8 @@ test("passes on a refused permission, even with a position saved", async () => {
 
 test("refuses other sources", async () => {
     for (const request of [
-        { category: "astronomy", item: "mars" },
+        { category: "astronomy", item: "pluto" },
+        { category: "astrology", item: "earth" },
         { category: "weather", item: "sun" },
         { category: "astronomy", item: "toString" },
     ]) {
@@ -204,4 +215,74 @@ test("midnight sun is a 24 hour day", async () => {
     });
     assert.equal(instances[0].properties.day_length.shortText.text, "24h 0m");
     assert.equal(instances[0].properties.is_up.boolean.value, true);
+});
+
+test("needs no position for what is the same everywhere", async () => {
+    const answer = await ask(
+        { category: "astrology", item: "venus" },
+        { now: NOW, locations: [HERE] }
+    );
+    assert.deepEqual(ids(answer), ["venus"]);
+    assert.equal(answer.instances[0].properties.name.longText.text, "Venus");
+    assert.equal(answer.calls.geolocation.length, 0);
+    assert.deepEqual(answer.calls.subscribed, []);
+    // An app may then read it without the Location permission.
+    for (const { category, items, callerPermissions } of manifest.plugin
+        .sources)
+        assert.equal(
+            callerPermissions === undefined,
+            category === "astrology" && !items.includes("location"),
+            `${category}/${items[0]}`
+        );
+});
+
+test("gives as many aspects as an app asks for, the closest first", async () => {
+    const request = { category: "astrology", item: "aspects" };
+    const all = await ask(request, { now: NOW });
+    const two = await ask({ ...request, limit: 2 }, { now: NOW });
+    assert.ok(all.instances.length > 2);
+    assert.deepEqual(two.instances, all.instances.slice(0, 2));
+    assert.match(
+        two.instances[0].properties.name.longText.text,
+        /^\w+ \w+ \w+$/
+    );
+});
+
+test("polar day and night have no planetary hours, but an ascendant", async () => {
+    const tromso = location("t", "Tromso", 69.6492, 18.9553);
+    const { instances } = await ask(
+        { category: "astrology", item: "location" },
+        { now: NOW, locations: [tromso] }
+    );
+    const p = instances[0].properties;
+    for (const name of ["day_ruler", "hour_ruler", "hour_start", "hour_end"])
+        assert.equal(p[name], undefined, name);
+    assert.ok(p.ascendant && p.next_ascendant_change);
+});
+
+test("Mercury turns back and forward again on the days astrologers expect", async () => {
+    const days = [];
+    let now = Date.UTC(2027, 0, 1);
+    while (days.length < 6) {
+        const { instances } = await ask(
+            {
+                category: "astrology",
+                item: "mercury",
+                properties: ["next_station", "is_retrograde"],
+            },
+            { now }
+        );
+        const { next_station, is_retrograde } = instances[0].properties;
+        assert.equal(is_retrograde.boolean.value, days.length % 2 === 1);
+        now = next_station.timestamp.value * 1000 + 3600000;
+        days.push(new Date(now).toISOString().slice(0, 10));
+    }
+    assert.deepEqual(days, [
+        "2027-02-09",
+        "2027-03-03",
+        "2027-06-10",
+        "2027-07-04",
+        "2027-10-07",
+        "2027-10-28",
+    ]);
 });

@@ -1,17 +1,18 @@
-// The sun and the moon for each of the user's weather locations, computed here on the phone: nothing
-// is fetched, so it works offline.
+// The sun, the moon and the planets, in the terms of astronomy and of astrology, computed here on the
+// phone: nothing is fetched, so it works offline.
 //
 // This is a Pebble plugin: a script that the Pebble app on the phone runs to answer other apps. They
-// ask for `astronomy/sun` and `astronomy/moon` with Pebble.subscribeToSource. The script is started
+// ask for a source, such as `astronomy/sun`, with Pebble.subscribeToSource. The script is started
 // afresh for every request, so variables don't last from one to the next. "How it runs" in README.md
 // follows a request all the way.
 //
 // A plugin is a single script, so `pebble build` joins the files that "pluginFiles" in package.json
-// lists, in that order, into build/plugin.js. They share their names: what astronomy.js defines can be
-// used here as it is. That also means that no two files can define the same name.
+// lists, in that order, into build/plugin.js. They share their names: what astronomy.js and
+// astrology.js define can be used here as it is. That also means that no two files can define the same
+// name.
 //
-// To find your way, start at the end: the handler there finds the places and asks SOURCES, a little
-// above it, for each property.
+// To find your way, start at the end: the handler there finds the places and asks PLACE_SOURCES or
+// SKY_SOURCES, a little above it, for each property.
 
 const REFRESH_MS = 5 * MINUTE; // suggestedRefreshIntervalSec in package.json
 const DAILY_COUNT = 7; // days in daily_sunrise and daily_sunset, today first
@@ -110,10 +111,51 @@ function daily(start, moments) {
     };
 }
 
-// ---------------------------------------------------------------- the two sources
+/** A property that is one of two things, as a yes or no and in words. */
+const either = (value, yes, no) => ({
+    boolean: { value },
+    ...(value ? text(...yes) : text(...no)),
+});
 
-// A source is what an app can subscribe to, here `astronomy/sun` and `astronomy/moon`. package.json
-// declares both, with the properties and shapes of each. Keep it and README.md in step with this.
+/** A fixed id, for picking artwork. */
+const code = (id) => ({ longText: { text: id } });
+
+/** A part of a whole, 0 to 1, as percent. */
+function percentage(part) {
+    const whole = round(100 * part, 0) + "%";
+    return {
+        numericValue: {
+            value: round(100 * part, 1),
+            unit: "%",
+            min: 0,
+            max: 100,
+        },
+        ...text(whole, whole),
+    };
+}
+
+/** How much longer or shorter something got, in minutes as a number. */
+function change(ms) {
+    const seconds = Math.round(Math.abs(ms) / SECOND);
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    const sign = ms < 0 ? "-" : "+";
+    return {
+        numericValue: { value: round(ms / MINUTE, 1), unit: "min" },
+        ...text(
+            // To the second while there is room for it.
+            sign + (m < 10 ? m + "m" + s + "s" : m + "m"),
+            sign + plural(m, "minute") + " " + plural(s, "second")
+        ),
+    };
+}
+
+// ---------------------------------------------------------------- the sources for a place
+
+// A source is what an app can subscribe to, such as `astronomy/sun`. package.json declares them all,
+// with the properties and shapes of each. Keep it and README.md in step with this.
+//
+// These depend on where you are, and are answered for each of the user's places.
 
 /** A function that works its value out the first time it's called. */
 function lazy(compute) {
@@ -121,11 +163,11 @@ function lazy(compute) {
     return () => (result = result || { value: compute() }).value;
 }
 
-/** In both sources: a face needs it to draw the moon, or a sundial, the right way round. */
+/** For the sun and the moon: a face needs it to draw the moon, or a sundial, the right way round. */
 const hemisphere = (place) =>
     place.latitude < 0 ? text("S", "Southern") : text("N", "Northern");
 
-/** What both sources say about where the body is now. */
+/** What the sun, the moon and the planets all say about where the body is now. */
 const positionProperties = (position) => ({
     altitude: () => angle(position().altitude, -90, 90),
     azimuth: () => azimuthShapes(position().azimuth),
@@ -133,16 +175,26 @@ const positionProperties = (position) => ({
     hour_angle: () => angle(position().hourAngle, -180, 180),
 });
 
+/** The longest, such as Mercury, has just the seven letters that fit a short text. */
+const bodyName = (name) => text(BODIES[name].long, BODIES[name].long);
+
+const upOrDown = (isUp) =>
+    either(isUp, ["Up", "Above the horizon"], ["Down", "Below the horizon"]);
+
 // Each property is a function, so that only those an app asks for are worked out. One that returns
 // undefined can't be served: no sunrise today, say.
-const SOURCES = {
-    sun(place, now) {
+const PLACE_SOURCES = {
+    "astronomy/sun"(place, now) {
         const horizon = aboveHorizon(sunAt, place);
         const noon = solarNoon(place, now);
         const today = lazy(() => sunDay(horizon, solarDay(noon)));
-        const twilight = lazy(() =>
-            sunDay(aboveTwilight(place), solarDay(noon))
-        );
+        const above = (altitude) =>
+            lazy(() => sunDay(sunAbove(altitude, place), solarDay(noon)));
+        const civil = above(CIVIL_TWILIGHT);
+        const nautical = above(NAUTICAL_TWILIGHT);
+        const astronomical = above(ASTRONOMICAL_TWILIGHT);
+        const goldenLow = above(GOLDEN_LOW);
+        const goldenHigh = above(GOLDEN_HIGH);
         const week = lazy(() =>
             Array.from({ length: DAILY_COUNT }, (_, i) =>
                 i === 0
@@ -154,27 +206,33 @@ const SOURCES = {
             )
         );
         const next = (rising) =>
-            timestamp(nextCrossing(horizon, now, SUN_SEARCH_DAYS, rising));
+            timestamp(nextCrossing(horizon, now, SUN_SEARCH, rising));
         return {
             hemisphere: () => hemisphere(place),
             sunrise: () => timestamp(today().rise),
             sunset: () => timestamp(today().set),
             solar_noon: () => timestamp(noon),
-            civil_dawn: () => timestamp(twilight().rise),
-            civil_dusk: () => timestamp(twilight().set),
+            civil_dawn: () => timestamp(civil().rise),
+            civil_dusk: () => timestamp(civil().set),
+            nautical_dawn: () => timestamp(nautical().rise),
+            nautical_dusk: () => timestamp(nautical().set),
+            astronomical_dawn: () => timestamp(astronomical().rise),
+            astronomical_dusk: () => timestamp(astronomical().set),
+            // The sun rises through the golden band in the morning and sinks through it in the evening.
+            morning_golden_start: () => timestamp(goldenLow().rise),
+            morning_golden_end: () => timestamp(goldenHigh().rise),
+            evening_golden_start: () => timestamp(goldenHigh().set),
+            evening_golden_end: () => timestamp(goldenLow().set),
             next_sunrise: () => next(true),
             next_sunset: () => next(false),
             day_length: () => duration(today().above),
-            is_up() {
-                const isUp = horizon(now) > 0;
-                return {
-                    boolean: { value: isUp },
-                    ...text(
-                        isUp ? "Up" : "Down",
-                        isUp ? "Above the horizon" : "Below the horizon"
-                    ),
-                };
+            day_length_change() {
+                const yesterday = solarDay(solarNoon(place, noon - DAY));
+                return change(today().above - sunDay(horizon, yesterday).above);
             },
+            next_equinox: () => timestamp(nextEquinox(now)),
+            next_solstice: () => timestamp(nextSolstice(now)),
+            is_up: () => upOrDown(horizon(now) > 0),
             ...positionProperties(lazy(() => skyPosition(sunAt, place, now))),
             daily_sunrise: () =>
                 daily(
@@ -189,16 +247,14 @@ const SOURCES = {
         };
     },
 
-    moon(place, now) {
-        const horizon = aboveHorizon(moonAt, place);
+    "astronomy/moon"(place, now) {
         const day = solarDay(solarNoon(place, now));
-        const today = lazy(() => [...crossings(horizon, day.start, day.end)]);
-        const first = (rising) => {
-            const crossing = today().find((c) => c.rising === rising);
-            return timestamp(crossing && crossing.at);
-        };
-        const next = (rising) =>
-            timestamp(nextCrossing(horizon, now, MOON_SEARCH_DAYS, rising));
+        const { first, next } = risings(
+            aboveHorizon(moonAt, place),
+            day,
+            now,
+            MOON_SEARCH
+        );
         const phase = lazy(() => phaseOf(now, day));
         return {
             hemisphere: () => hemisphere(place),
@@ -217,20 +273,8 @@ const SOURCES = {
                     ...text(phase().short, phase().long),
                 };
             },
-            phase_code: () => ({ longText: { text: phase().code } }),
-            illumination() {
-                const percent = 100 * illuminated(now);
-                const whole = round(percent, 0) + "%";
-                return {
-                    numericValue: {
-                        value: round(percent, 1),
-                        unit: "%",
-                        min: 0,
-                        max: 100,
-                    },
-                    ...text(whole, whole),
-                };
-            },
+            phase_code: () => code(phase().code),
+            illumination: () => percentage(illuminated(now)),
             age() {
                 // At new moon itself, the search can end a moment after now.
                 const days = Math.max(0, now - lastNewMoon(now)) / DAY;
@@ -247,10 +291,235 @@ const SOURCES = {
             },
             next_new_moon: () => timestamp(nextPhase(0, now)),
             next_full_moon: () => timestamp(nextPhase(180, now)),
+            next_supermoon: () => timestamp(nextSupermoon(now)),
+            distance() {
+                const km = moonAt(now).distanceKm;
+                const thousands = Math.round(km / 1000);
+                return {
+                    numericValue: { value: round(km, 0), unit: "km" },
+                    ...text(thousands + "k km", thousands + ",000 km"),
+                };
+            },
             ...positionProperties(lazy(() => skyPosition(moonAt, place, now))),
         };
     },
+
+    "astronomy/planets"(place, now) {
+        const up = lazy(() =>
+            VISIBLE_PLANETS.filter(
+                (name) => aboveHorizon(BODIES[name].at, place)(now) > 0
+            )
+        );
+        const isDark = () => sunAbove(CIVIL_TWILIGHT, place)(now) < 0;
+        const list = (names) => ({
+            numericValue: {
+                value: names.length,
+                min: 0,
+                max: VISIBLE_PLANETS.length,
+            },
+            ...text(
+                String(names.length),
+                names.map((name) => BODIES[name].long).join(", ") || "None"
+            ),
+        });
+        return {
+            up: () => list(up()),
+            visible: () => list(isDark() ? up() : []),
+        };
+    },
+
+    "astronomy/solar_eclipse": (place, now) =>
+        eclipseProperties(lazy(() => nextSolarEclipse(place, now))),
+
+    "astronomy/lunar_eclipse": (place, now) =>
+        eclipseProperties(lazy(() => nextLunarEclipse(place, now))),
+
+    "astrology/location"(place, now) {
+        const next = lazy(() => nextAscendant(place, now));
+        const hour = lazy(() => planetaryHour(place, now) || {});
+        const ruler = (name) => name && bodyName(name);
+        return {
+            ...zodiac("ascendant", () => ascendant(place, now)),
+            next_ascendant: () => next() && sign(next().sign),
+            next_ascendant_change: () => timestamp(next() && next().at),
+            day_ruler: () => ruler(hour().dayRuler),
+            hour_ruler: () => ruler(hour().ruler),
+            hour_start: () => timestamp(hour().start),
+            hour_end: () => timestamp(hour().end),
+        };
+    },
 };
+
+// The planets that can be seen without a telescope, one source for each.
+const VISIBLE_PLANETS = ["mercury", "venus", "mars", "jupiter", "saturn"];
+for (const name of VISIBLE_PLANETS) {
+    const bodyAt = BODIES[name].at;
+    PLACE_SOURCES["astronomy/" + name] = (place, now) => {
+        const horizon = aboveHorizon(bodyAt, place);
+        const day = solarDay(solarNoon(place, now));
+        const { first, next } = risings(horizon, day, now, PLANET_SEARCH[name]);
+        return {
+            rise: () => first(true),
+            set: () => first(false),
+            next_rise: () => next(true),
+            next_set: () => next(false),
+            is_up: () => upOrDown(horizon(now) > 0),
+            distance() {
+                const au = bodyAt(now).distanceKm / AU_KM;
+                return {
+                    numericValue: { value: round(au, 3), unit: "AU" },
+                    ...text(
+                        au.toFixed(1) + " AU",
+                        Math.round((au * AU_KM) / 1e6) + " million km"
+                    ),
+                };
+            },
+            ...positionProperties(lazy(() => skyPosition(bodyAt, place, now))),
+        };
+    };
+}
+
+/** When the moon or a planet rises and sets: the first time during `day`, and the next from `now`. */
+function risings(horizon, day, now, search) {
+    const today = lazy(() => [...crossings(horizon, day.start, day.end)]);
+    return {
+        first(rising) {
+            const crossing = today().find((c) => c.rising === rising);
+            return timestamp(crossing && crossing.at);
+        },
+        next: (rising) => timestamp(nextCrossing(horizon, now, search, rising)),
+    };
+}
+
+const ECLIPSE_TYPES = {
+    total: "Total",
+    annular: "Annular",
+    partial: "Partial",
+};
+
+/** Nothing at all if no eclipse is coming. */
+const eclipseProperties = (eclipse) => ({
+    start: () => eclipse() && timestamp(eclipse().start),
+    peak: () => eclipse() && timestamp(eclipse().peak),
+    end: () => eclipse() && timestamp(eclipse().end),
+    type() {
+        const type = eclipse() && ECLIPSE_TYPES[eclipse().type];
+        return type && text(type, type);
+    },
+    coverage: () => eclipse() && percentage(eclipse().coverage),
+});
+
+// ---------------------------------------------------------------- the sources for the whole sky
+
+const sign = ({ short, long }) => text(short, long);
+
+/** Where in the zodiac something is, as four properties that start with `name`. */
+const zodiac = (name, longitude) => {
+    const at = lazy(longitude);
+    return {
+        [name]: () => sign(signOf(at())),
+        [name + "_code"]: () => code(signOf(at()).code),
+        // Astrology counts whole degrees that have passed, so these aren't rounded up.
+        [name + "_degree"]() {
+            const degrees = at() % 30;
+            const whole = Math.floor(degrees);
+            const minutes = Math.floor((degrees - whole) * 60);
+            const { short, long } = signOf(at());
+            return {
+                numericValue: {
+                    value: round(degrees, 2),
+                    unit: "°",
+                    min: 0,
+                    max: 30,
+                },
+                ...text(
+                    whole + "° " + short,
+                    whole + "° " + minutes + "′ " + long
+                ),
+            };
+        },
+        [name + "_longitude"]: () => ({
+            numericValue: {
+                value: round(at(), 2) % 360,
+                unit: "°",
+                min: 0,
+                max: 360,
+            },
+        }),
+    };
+};
+
+/** Where one of BODIES is in the zodiac. */
+function signProperties(bodyAt, slow, now) {
+    const next = lazy(() =>
+        nextSign(bodyAt, now, slow ? SLOW_SIGN_STEP : SIGN_STEP)
+    );
+    return {
+        ...zodiac("sign", () => bodyAt(now).longitude),
+        next_sign: () => next() && sign(next().sign),
+        next_sign_change: () => timestamp(next() && next().at),
+    };
+}
+
+// These are the same wherever you are, so they need no position. Each gives the instances of its
+// answer: { id, short, long, properties }, where the names are for the `name` property.
+const SKY_SOURCES = {
+    "astrology/aspects": (now) =>
+        aspectsAt(now).map(
+            ({ first, second, aspect, off, applying, exact }) => ({
+                id: first + "-" + aspect.code + "-" + second,
+                short:
+                    BODIES[first].short + aspect.short + BODIES[second].short,
+                long: [
+                    BODIES[first].long,
+                    aspect.long,
+                    BODIES[second].long,
+                ].join(" "),
+                properties: {
+                    first: () => bodyName(first),
+                    second: () => bodyName(second),
+                    aspect_code: () => code(aspect.code),
+                    orb: () => angle(off, 0, 6),
+                    is_applying: () =>
+                        either(
+                            applying,
+                            ["Closer", "Getting closer"],
+                            ["Apart", "Moving apart"]
+                        ),
+                    exact: () => timestamp(exact()),
+                },
+            })
+        ),
+};
+for (const [name, { long, at, slow }] of Object.entries(BODIES)) {
+    SKY_SOURCES["astrology/" + name] = (now) => {
+        const properties = signProperties(at, slow, now);
+        if (name === "moon") {
+            const empty = lazy(() => voidOfCourse(now));
+            Object.assign(properties, {
+                is_void: () =>
+                    either(
+                        now >= empty().start,
+                        ["Void", "Void of course"],
+                        ["Active", "Not void of course"]
+                    ),
+                void_start: () => timestamp(empty().start),
+                void_end: () => timestamp(empty().end),
+            });
+        } else if (name !== "sun") {
+            Object.assign(properties, {
+                is_retrograde: () =>
+                    either(
+                        isRetrograde(at, now),
+                        ["Retro", "Retrograde"],
+                        ["Direct", "Direct"]
+                    ),
+                next_station: () => timestamp(nextStation(at, now)),
+            });
+        }
+        return [{ id: name, short: long, long, properties }];
+    };
+}
 
 // ---------------------------------------------------------------- places
 
@@ -337,37 +606,59 @@ async function places(limit) {
 // ---------------------------------------------------------------- answering
 
 /**
- * What a source says about one place: Pebble calls that an instance. `wanted` is the names of the
- * properties the app asked for, or undefined for all.
+ * One of the things that a source tells about, such as a place: Pebble calls that an instance.
+ * `available` has a function for each property. `wanted` is the names of the properties the app asked
+ * for, or undefined for all.
  */
-function instance(place, item, now, wanted) {
-    // A place we can't find yet is still listed, with only its name: apps and the user's complications
-    // may refer to instances by their place in the list.
-    const available = {
-        name: () => (place.name ? text(place.name, place.name) : undefined),
-        ...(place.position ? SOURCES[item](place.position, now) : {}),
-    };
+function instance(id, available, wanted) {
     const properties = {};
     for (const name of Object.keys(available)) {
         if (wanted && !wanted.includes(name)) continue;
         const shapes = available[name]();
         if (shapes) properties[name] = shapes;
     }
-    return { instanceId: place.id, properties };
+    return { instanceId: id, properties };
 }
+
+/**
+ * What a source says about a place. One we can't find yet is still listed, with only its name: apps
+ * and the user's complications may refer to instances by their place in the list.
+ */
+const placeProperties = (place, source, now) => ({
+    name: () => (place.name ? text(place.name, place.name) : undefined),
+    ...(place.position ? source(place.position, now) : {}),
+});
+
+const has = (sources, key) => Object.keys(sources).includes(key);
 
 // The Pebble app calls this with each request. `category` and `item` name the source; `properties`
 // and `limit`, the most places to answer for, are there if the app gave them. Every way through has
 // to end in one call of `respond`, or the app that asked waits 20 seconds for an error.
 Pebble.registerSourceHandler(async (request, respond) => {
-    if (
-        request.category !== "astronomy" ||
-        !Object.keys(SOURCES).includes(request.item)
-    ) {
-        respond.error(
-            "INVALID_REQUEST",
-            "No source " + request.category + "/" + request.item
+    const key = request.category + "/" + request.item;
+    const now = Date.now();
+    const answer = (instances) =>
+        respond.data({
+            validUntilMs: now + REFRESH_MS, // about when the Pebble app asks again
+            instances,
+        });
+
+    if (has(SKY_SOURCES, key)) {
+        answer(
+            SKY_SOURCES[key](now)
+                .slice(0, request.limit)
+                .map(({ id, short, long, properties }) =>
+                    instance(
+                        id,
+                        { name: () => text(short, long), ...properties },
+                        request.properties
+                    )
+                )
         );
+        return;
+    }
+    if (!has(PLACE_SOURCES, key)) {
+        respond.error("INVALID_REQUEST", "No source " + key);
         return;
     }
 
@@ -389,11 +680,13 @@ Pebble.registerSourceHandler(async (request, respond) => {
         return;
     }
 
-    const now = Date.now();
-    respond.data({
-        validUntilMs: now + REFRESH_MS, // about when the Pebble app asks again
-        instances: found.map((place) =>
-            instance(place, request.item, now, request.properties)
-        ),
-    });
+    answer(
+        found.map((place) =>
+            instance(
+                place.id,
+                placeProperties(place, PLACE_SOURCES[key], now),
+                request.properties
+            )
+        )
+    );
 });

@@ -7,12 +7,15 @@
         "pebble-plugin",
         "astronomy",
         "sun",
-        "moon"
+        "moon",
+        "planets",
+        "astrology"
     ],
     "private": true,
     "dependencies": {},
     "pluginFiles": [
         "src/plugin/astronomy.js",
+        "src/plugin/astrology.js",
         "src/plugin/index.js"
     ],
     "pebble": {
@@ -21,7 +24,7 @@
         "sdkVersion": "3",
         "projectType": "plugin",
         "plugin": {
-            "description": "The sun and moon for each of the user's weather locations, computed on the phone without a network: sunrise, sunset, twilight, day length and the week ahead; moonrise, moonset, phase, illumination and the next new and full moon; and where both stand in the sky now.",
+            "description": "The sun, moon and planets, computed on the phone without a network. Astronomy for each of the user's weather locations: rise and set, twilight, golden hour, day length, moon phase, equinoxes, eclipses, and where everything stands in the sky now. Astrology: zodiac signs, retrograde, aspects, the ascendant and planetary hours.",
             "script": "build/plugin.js",
             "sources": [
                 {
@@ -53,13 +56,48 @@
                         "civil_dusk": [
                             "timestamp"
                         ],
+                        "nautical_dawn": [
+                            "timestamp"
+                        ],
+                        "nautical_dusk": [
+                            "timestamp"
+                        ],
+                        "astronomical_dawn": [
+                            "timestamp"
+                        ],
+                        "astronomical_dusk": [
+                            "timestamp"
+                        ],
+                        "morning_golden_start": [
+                            "timestamp"
+                        ],
+                        "morning_golden_end": [
+                            "timestamp"
+                        ],
+                        "evening_golden_start": [
+                            "timestamp"
+                        ],
+                        "evening_golden_end": [
+                            "timestamp"
+                        ],
                         "next_sunrise": [
                             "timestamp"
                         ],
                         "next_sunset": [
                             "timestamp"
                         ],
+                        "next_equinox": [
+                            "timestamp"
+                        ],
+                        "next_solstice": [
+                            "timestamp"
+                        ],
                         "day_length": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "day_length_change": [
                             "numericValue",
                             "shortText",
                             "longText"
@@ -151,6 +189,14 @@
                         "next_full_moon": [
                             "timestamp"
                         ],
+                        "next_supermoon": [
+                            "timestamp"
+                        ],
+                        "distance": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
                         "altitude": [
                             "numericValue",
                             "shortText",
@@ -175,6 +221,356 @@
                     "callerPermissions": [
                         "Location"
                     ],
+                    "suggestedRefreshIntervalSec": 300
+                },
+                {
+                    "category": "astronomy",
+                    "items": [
+                        "mercury",
+                        "venus",
+                        "mars",
+                        "jupiter",
+                        "saturn"
+                    ],
+                    "properties": {
+                        "name": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "rise": [
+                            "timestamp"
+                        ],
+                        "set": [
+                            "timestamp"
+                        ],
+                        "next_rise": [
+                            "timestamp"
+                        ],
+                        "next_set": [
+                            "timestamp"
+                        ],
+                        "is_up": [
+                            "boolean",
+                            "shortText",
+                            "longText"
+                        ],
+                        "distance": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "altitude": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "azimuth": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "direction": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "hour_angle": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ]
+                    },
+                    "supportsMultiple": true,
+                    "callerPermissions": [
+                        "Location"
+                    ],
+                    "suggestedRefreshIntervalSec": 300
+                },
+                {
+                    "category": "astronomy",
+                    "items": [
+                        "planets"
+                    ],
+                    "properties": {
+                        "name": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "up": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "visible": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ]
+                    },
+                    "supportsMultiple": true,
+                    "callerPermissions": [
+                        "Location"
+                    ],
+                    "suggestedRefreshIntervalSec": 300
+                },
+                {
+                    "category": "astronomy",
+                    "items": [
+                        "solar_eclipse",
+                        "lunar_eclipse"
+                    ],
+                    "properties": {
+                        "name": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "start": [
+                            "timestamp"
+                        ],
+                        "peak": [
+                            "timestamp"
+                        ],
+                        "end": [
+                            "timestamp"
+                        ],
+                        "type": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "coverage": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ]
+                    },
+                    "supportsMultiple": true,
+                    "callerPermissions": [
+                        "Location"
+                    ],
+                    "suggestedRefreshIntervalSec": 300
+                },
+                {
+                    "category": "astrology",
+                    "items": [
+                        "location"
+                    ],
+                    "properties": {
+                        "name": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "ascendant": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "ascendant_code": [
+                            "longText"
+                        ],
+                        "ascendant_degree": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "ascendant_longitude": [
+                            "numericValue"
+                        ],
+                        "next_ascendant": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "next_ascendant_change": [
+                            "timestamp"
+                        ],
+                        "day_ruler": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "hour_ruler": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "hour_start": [
+                            "timestamp"
+                        ],
+                        "hour_end": [
+                            "timestamp"
+                        ]
+                    },
+                    "supportsMultiple": true,
+                    "callerPermissions": [
+                        "Location"
+                    ],
+                    "suggestedRefreshIntervalSec": 300
+                },
+                {
+                    "category": "astrology",
+                    "items": [
+                        "sun"
+                    ],
+                    "properties": {
+                        "name": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "sign": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "sign_code": [
+                            "longText"
+                        ],
+                        "sign_degree": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "sign_longitude": [
+                            "numericValue"
+                        ],
+                        "next_sign": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "next_sign_change": [
+                            "timestamp"
+                        ]
+                    },
+                    "supportsMultiple": false,
+                    "suggestedRefreshIntervalSec": 300
+                },
+                {
+                    "category": "astrology",
+                    "items": [
+                        "moon"
+                    ],
+                    "properties": {
+                        "name": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "sign": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "sign_code": [
+                            "longText"
+                        ],
+                        "sign_degree": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "sign_longitude": [
+                            "numericValue"
+                        ],
+                        "next_sign": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "next_sign_change": [
+                            "timestamp"
+                        ],
+                        "is_void": [
+                            "boolean",
+                            "shortText",
+                            "longText"
+                        ],
+                        "void_start": [
+                            "timestamp"
+                        ],
+                        "void_end": [
+                            "timestamp"
+                        ]
+                    },
+                    "supportsMultiple": false,
+                    "suggestedRefreshIntervalSec": 300
+                },
+                {
+                    "category": "astrology",
+                    "items": [
+                        "mercury",
+                        "venus",
+                        "mars",
+                        "jupiter",
+                        "saturn",
+                        "uranus",
+                        "neptune",
+                        "pluto"
+                    ],
+                    "properties": {
+                        "name": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "sign": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "sign_code": [
+                            "longText"
+                        ],
+                        "sign_degree": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "sign_longitude": [
+                            "numericValue"
+                        ],
+                        "next_sign": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "next_sign_change": [
+                            "timestamp"
+                        ],
+                        "is_retrograde": [
+                            "boolean",
+                            "shortText",
+                            "longText"
+                        ],
+                        "next_station": [
+                            "timestamp"
+                        ]
+                    },
+                    "supportsMultiple": false,
+                    "suggestedRefreshIntervalSec": 300
+                },
+                {
+                    "category": "astrology",
+                    "items": [
+                        "aspects"
+                    ],
+                    "properties": {
+                        "name": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "first": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "second": [
+                            "shortText",
+                            "longText"
+                        ],
+                        "aspect_code": [
+                            "longText"
+                        ],
+                        "orb": [
+                            "numericValue",
+                            "shortText",
+                            "longText"
+                        ],
+                        "is_applying": [
+                            "boolean",
+                            "shortText",
+                            "longText"
+                        ],
+                        "exact": [
+                            "timestamp"
+                        ]
+                    },
+                    "supportsMultiple": true,
                     "suggestedRefreshIntervalSec": 300
                 }
             ]

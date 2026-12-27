@@ -1,12 +1,13 @@
-// Where the sun and the moon are, and when they rise, set and change: the astronomy. Nothing here knows
+// Where the sun, the moon and the planets are, and when they rise, set and change: the astronomy. Nothing here knows
 // about Pebble; index.js turns the results into answers for apps.
 //
 // From the top:
 //
 // - angles, time and the Earth: what the rest calculates with
 // - the sun and the moon in space: where they are, seen from the centre of the Earth
+// - the planets in space: the same for them
 // - seen from a place: how high they stand there, and in which direction
-// - rising and setting, the solar day, the moon's phase: when something happens
+// - rising and setting, the solar day, the moon's phase, the seasons, eclipses: when something happens
 //
 // The formulas are from Jean Meeus, "Astronomical Algorithms" (2nd ed.); chapters are given where
 // they're used. Angles are in degrees and moments in epoch milliseconds, unless a name says
@@ -125,45 +126,111 @@ function body(longitude, latitude, distanceKm, radiusKm, obliquity) {
     };
 }
 
-/**
- * How far the planets and the moon pull the Earth, and so the sun we see, off a plain ellipse. From
- * Meeus' earlier "Astronomical Formulae for Calculators" (ch. 18), which counts from 1900. Small,
- * but the moon takes a minute to make up 0.01 degrees on the sun, so new and full moon depend on it.
- */
-function sunPerturbation(T) {
-    const t = T + 1;
-    return (
-        0.00134 * cos(153.23 + 22518.7541 * t) + // Venus
-        0.00154 * cos(216.57 + 45037.5082 * t) + // Venus
-        0.002 * cos(312.69 + 32964.3577 * t) + // Jupiter
-        0.00179 * sin(350.74 + 445267.1142 * t - 0.00144 * t * t) + // the moon
-        0.00178 * sin(231.19 + 20.2 * t) // a slow one, over centuries
-    );
-}
+// The Earth's orbit round the sun, from the theory VSOP87 by Bretagnon and Francou, which Meeus uses
+// too (ch. 32 and appendix III). The orbit is an ellipse, and the planets and the moon pull the Earth
+// off it. All of that is written as swings, one a row: how large it is, where in the swing it was in
+// 2000, and how fast it goes, in radians per thousand years. The first row, by far the largest, is the
+// ellipse: once a year. These are the rows that matter for 1"; the whole theory has a thousand more.
+//
+// The longitude, in 1e-8 radians.
+const EARTH_LONGITUDE = [
+    [3341656, 4.66926, 6283.0758],
+    [34894, 4.6261, 12566.1517],
+    [3497, 2.74412, 5753.3849],
+    [3418, 2.82887, 3.5231],
+    [3136, 3.62767, 77713.7715],
+    [2676, 4.41808, 7860.4194],
+    [2343, 6.13516, 3930.2097],
+    [1324, 0.74246, 11506.7698],
+    [1273, 2.0371, 529.691],
+    [1199, 1.10963, 1577.3435],
+    [990, 5.23268, 5884.9268],
+    [902, 2.04505, 26.2983],
+    [857, 3.50849, 398.149],
+    [780, 1.17883, 5223.6939],
+    [753, 2.53339, 5507.5532],
+    [505, 4.58293, 18849.2275],
+    [492, 4.20507, 775.5226],
+    [357, 2.91954, 0.0673],
+    [317, 5.84902, 11790.6291],
+    [284, 1.89869, 796.298],
+    [271, 0.31489, 10977.0788],
+    [243, 0.34481, 5486.7778],
+    [206, 4.80647, 2544.3144],
+    [205, 1.86948, 5573.1428],
+    [202, 2.45768, 6069.7768],
+    [156, 0.83306, 213.2991],
+    [132, 3.41118, 2942.4634],
+    [126, 1.08303, 20.7754],
+    [115, 0.64545, 0.9803],
+    [103, 0.636, 4694.003],
+    [102, 0.97569, 15720.8388],
+    [102, 4.2668, 7.1135],
+    [99, 6.20993, 2146.1654],
+    [98, 0.68101, 155.4204],
+    [86, 5.98323, 161000.6857],
+    [85, 1.29871, 6275.9623],
+    [85, 3.6708, 71430.6956],
+    [80, 1.80791, 17260.1547],
+    [79, 3.03698, 12036.4607],
+    [75, 1.75509, 5088.6288],
+    [74, 3.50319, 3154.6871],
+    [74, 4.67927, 801.8209],
+    [70, 0.83298, 9437.7629],
+    [62, 3.97764, 8827.3903],
+    [61, 1.8184, 7084.8968],
+    [57, 2.7843, 6286.599],
+    [56, 4.38695, 14143.4952],
+    [56, 3.47006, 6279.5527],
+    [52, 0.18915, 12139.5535],
+    [52, 1.33283, 1748.0164],
+    [51, 0.28307, 5856.4777],
+];
+// The same, but these grow with time: they are for each thousand years since 2000.
+const EARTH_LONGITUDE_GROWING = [
+    [206059, 2.67823, 6283.0758],
+    [4303, 2.63513, 12566.1517],
+];
+// The distance from the sun, in 1e-8 of the average.
+const EARTH_DISTANCE = [
+    [1670700, 3.09846, 6283.0758],
+    [13956, 3.05525, 12566.1517],
+    [3084, 5.19847, 77713.7715],
+    [1628, 1.17388, 5753.3849],
+    [1576, 2.84685, 7860.4194],
+];
 
-/** The sun's apparent position (ch. 25, with the perturbations above: 0.005 degrees). */
+/** The sun's apparent position (ch. 25, "higher accuracy": 1" in longitude). */
 function sunAt(ms) {
     const T = centuries(ms);
-    // Where the sun would be if it moved evenly, and how far the Earth is past the point of its orbit
-    // closest to the sun.
-    const meanLongitude = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
-    const anomaly = 357.52911 + 35999.05029 * T - 0.0001537 * T * T;
-    const eccentricity = 0.016708634 - 0.000042037 * T;
-    // The Earth's orbit is an ellipse, so the sun gets ahead of that even motion and then behind it.
-    const centre =
-        (1.914602 - 0.004817 * T - 0.000014 * T * T) * sin(anomaly) +
-        (0.019993 - 0.000101 * T) * sin(2 * anomaly) +
-        0.000289 * sin(3 * anomaly);
+    const t = T / 10;
+    const swings = (rows) =>
+        rows.reduce(
+            (sum, [size, start, pace]) =>
+                sum + size * Math.cos(start + pace * t),
+            0
+        );
+    // Seen from the sun. The first three terms are where the Earth would be if it moved evenly.
+    const earth =
+        (175347046 +
+            628331966747 * t +
+            52919 * t * t +
+            swings(EARTH_LONGITUDE) +
+            swings(EARTH_LONGITUDE_GROWING) * t) /
+        1e8;
     const distanceAu =
-        (1.000001018 * (1 - eccentricity * eccentricity)) /
-        (1 + eccentricity * cos(anomaly + centre));
+        (100013989 +
+            swings(EARTH_DISTANCE) +
+            103019 * t * Math.cos(1.10749 + 6283.0758 * t)) /
+        1e8;
     // The Earth's own speed makes the light seem to come from a little further back.
-    const aberration = -0.00569;
+    const aberration = -20.4898 / 3600 / distanceAu;
+    // From the equinox as VSOP87 has it to the one that star catalogues use.
+    const equinox = -0.09033 / 3600;
     const { longitude, obliquity } = nutation(T);
+    // We look at the sun in the opposite direction. It never strays more than 1.2" from the ecliptic.
     return body(
-        turn(
-            meanLongitude + centre + sunPerturbation(T) + aberration + longitude
-        ),
+        turn(earth / RAD + 180 + equinox + aberration + longitude),
         0,
         distanceAu * AU_KM,
         SUN_RADIUS_KM,
@@ -377,6 +444,159 @@ function moonAt(ms) {
     );
 }
 
+// ---------------------------------------------------------------- the planets in space
+
+// The orbit of each planet, as six numbers and how much each changes in a hundred years. From JPL's
+// "Approximate Positions of the Planets", which is made for 1800 to 2050:
+//
+// - the size of the ellipse, in AU, and how far it is from a circle (0 is a circle)
+// - how much the orbit is tilted from the ecliptic
+// - three longitudes: of the planet if it moved evenly, of the point of the orbit closest to the sun,
+//   and of the point where the planet crosses the ecliptic going north
+//
+// Unlike the sun and moon, the planets are taken to follow their ellipse exactly. The pull of the
+// others moves them off it by up to 0.1 degrees, seen from here.
+const ORBITS = {
+    mercury: [
+        [
+            0.38709927, 0.20563593, 7.00497902, 252.2503235, 77.45779628,
+            48.33076593,
+        ],
+        [
+            0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689,
+            -0.12534081,
+        ],
+    ],
+    venus: [
+        [
+            0.72333566, 0.00677672, 3.39467605, 181.9790995, 131.60246718,
+            76.67984255,
+        ],
+        [
+            0.0000039, -0.00004107, -0.0007889, 58517.81538729, 0.00268329,
+            -0.27769418,
+        ],
+    ],
+    earth: [
+        [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0],
+        [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0],
+    ],
+    mars: [
+        [
+            1.52371034, 0.0933941, 1.84969142, -4.55343205, -23.94362959,
+            49.55953891,
+        ],
+        [
+            0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088,
+            -0.29257343,
+        ],
+    ],
+    jupiter: [
+        [
+            5.202887, 0.04838624, 1.30439695, 34.39644051, 14.72847983,
+            100.47390909,
+        ],
+        [
+            -0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668,
+            0.20469106,
+        ],
+    ],
+    saturn: [
+        [
+            9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831,
+            113.66242448,
+        ],
+        [
+            -0.0012506, -0.00050991, 0.00193609, 1222.49362201, -0.41897216,
+            -0.28867794,
+        ],
+    ],
+    uranus: [
+        [
+            19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.9542763,
+            74.01692503,
+        ],
+        [
+            -0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281,
+            0.04240589,
+        ],
+    ],
+    neptune: [
+        [
+            30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227,
+            131.78422574,
+        ],
+        [
+            0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464,
+            -0.00508664,
+        ],
+    ],
+    pluto: [
+        [
+            39.48211675, 0.2488273, 17.14001206, 238.92903833, 224.06891629,
+            110.30393684,
+        ],
+        [
+            -0.00031596, 0.0000517, 0.00004818, 145.20780515, -0.04062942,
+            -0.01183482,
+        ],
+    ],
+};
+
+/** Where a planet is, in AU from the sun: [x, y, z], with the ecliptic of 2000 as the xy plane. */
+function fromSun(planet, T) {
+    const [size, eccentricity, tilt, mean, closest, crossing] = ORBITS[
+        planet
+    ][0].map((at2000, i) => at2000 + ORBITS[planet][1][i] * T);
+    // A planet moves faster when it's closer to the sun. Kepler's equation (ch. 30) says how far
+    // round it really is, but not directly: each step here gets closer to the answer.
+    const even = halfTurn(mean - closest) * RAD;
+    let around = even;
+    for (let i = 0; i < 10; i++) {
+        around -=
+            (around - eccentricity * Math.sin(around) - even) /
+            (1 - eccentricity * Math.cos(around));
+    }
+    // In the plane of the orbit, with the closest point along x. Then as seen from that crossing.
+    const x = size * (Math.cos(around) - eccentricity);
+    const y =
+        size * Math.sqrt(1 - eccentricity * eccentricity) * Math.sin(around);
+    const turned = closest - crossing;
+    const along = x * cos(turned) - y * sin(turned);
+    const across = x * sin(turned) + y * cos(turned);
+    return [
+        along * cos(crossing) - across * sin(crossing) * cos(tilt),
+        along * sin(crossing) + across * cos(crossing) * cos(tilt),
+        across * sin(tilt),
+    ];
+}
+
+const LIGHT_DAYS_PER_AU = 0.0057755183;
+
+/** A function like sunAt() and moonAt(), for the apparent position of a planet (ch. 33: 0.1 degrees). */
+const planetAt = (planet) => (ms) => {
+    const T = centuries(ms);
+    const fromEarth = (at) => {
+        const earth = fromSun("earth", at);
+        return fromSun(planet, at).map((value, i) => value - earth[i]);
+    };
+    // We see it where it was when the light left it. Taking the Earth's place from then too makes up
+    // for the Earth's own speed.
+    const delay = (Math.hypot(...fromEarth(T)) * LIGHT_DAYS_PER_AU) / 36525;
+    const [x, y, z] = fromEarth(T - delay);
+    const distanceAu = Math.hypot(x, y, z);
+    // The equinox, where longitude starts, moves a little each year (ch. 21).
+    const precession = 1.396971 * T + 0.0003086 * T * T;
+    const { longitude, obliquity } = nutation(T);
+    return body(
+        turn(atan2(y, x) + precession + longitude),
+        asin(z / distanceAu),
+        distanceAu * AU_KM,
+        0, // to the eye it's a point
+        obliquity
+    );
+};
+
 // ---------------------------------------------------------------- seen from a place
 
 /**
@@ -420,8 +640,15 @@ function skyPosition(bodyAt, place, ms) {
 // How far the air lifts something on the horizon. It bends the light, so that we still see the sun
 // when it's really just below (ch. 15).
 const HORIZON_REFRACTION = 34 / 60;
-// The sun's altitude when it gets too dark to do without lamps outdoors.
+// The sun's altitude, in degrees, at the end of each kind of twilight: when it gets too dark to do
+// without lamps outdoors, to see the horizon at sea, and when the sky is as dark as it gets.
 const CIVIL_TWILIGHT = -6;
+const NAUTICAL_TWILIGHT = -12;
+const ASTRONOMICAL_TWILIGHT = -18;
+// In between these the light is warm and soft: photographers' golden hour. There is no official
+// definition, but these limits are the usual ones.
+const GOLDEN_LOW = -4;
+const GOLDEN_HIGH = 6;
 
 /** Degrees the body's upper edge is above the visible horizon. Zero is the moment it rises or sets. */
 const aboveHorizon = (bodyAt, place) => (ms) => {
@@ -429,23 +656,27 @@ const aboveHorizon = (bodyAt, place) => (ms) => {
     return altitude + radius + HORIZON_REFRACTION;
 };
 
-/** Degrees the sun is above the end of civil twilight. */
-const aboveTwilight = (place) => (ms) =>
-    skyPosition(sunAt, place, ms).altitude - CIVIL_TWILIGHT;
+/** Degrees the sun's centre is above an altitude, such as the end of a twilight. */
+const sunAbove = (altitude, place) => (ms) =>
+    skyPosition(sunAt, place, ms).altitude - altitude;
 
 /**
- * When `height` passes zero between two moments either side of it. Keeps the half that it happens
- * in, over and over, until that is a tenth of a second.
+ * When `valueAt` stops being what it is at `from`. It has to be something else at `to`, and to change
+ * only once. Keeps the half that it happens in, over and over, until that is a tenth of a second.
  */
-function zeroBetween(height, from, to) {
-    const startsUp = height(from) > 0;
+function changeBetween(valueAt, from, to) {
+    const before = valueAt(from);
     while (to - from > SECOND / 10) {
         const middle = (from + to) / 2;
-        if (height(middle) > 0 === startsUp) from = middle;
+        if (valueAt(middle) === before) from = middle;
         else to = middle;
     }
-    return (from + to) / 2;
+    return to;
 }
+
+/** When `height` passes zero between two moments either side of it. */
+const zeroBetween = (height, from, to) =>
+    changeBetween((ms) => height(ms) > 0, from, to);
 
 /**
  * The moment `height` is furthest in the direction of `sign` (1 highest, -1 lowest). Drops the outer
@@ -524,18 +755,45 @@ function* crossings(height, from, to) {
     }
 }
 
-/** The next time `height` passes zero the given way, or undefined if it doesn't within `days`. */
-function nextCrossing(height, from, days, rising) {
-    for (const crossing of crossings(height, from, from + days * DAY)) {
-        if (crossing.rising === rising) return crossing.at;
+/**
+ * The next time `height` passes zero the given way, or undefined if there is none within `days`.
+ * `drift` is the most degrees that the height at any time of the day changes from one day to the next.
+ *
+ * Goes a day at a time. Near the poles a body can stay up or down for months. How far it keeps from the
+ * horizon in a day then says for how many more it can't reach it, and those are skipped.
+ */
+function nextCrossing(height, from, { days, drift }, rising) {
+    const end = from + days * DAY;
+    let day = from;
+    while (day < end) {
+        const next = Math.min(day + DAY, end);
+        let any = false;
+        for (const crossing of crossings(height, day, next)) {
+            if (crossing.rising === rising) return crossing.at;
+            any = true;
+        }
+        day = next;
+        if (any) continue;
+        let closest = Infinity;
+        for (let hour = 1; hour <= 24; hour++)
+            closest = Math.min(closest, Math.abs(height(day - hour * HOUR)));
+        // Between two of these hours it can have been closer, but by less than a degree.
+        day += Math.max(0, Math.floor((closest - 1) / drift)) * DAY;
     }
     return undefined;
 }
 
 // Long enough for the next one to come at the poles: the sun rises there once a year, and the moon
-// once a month.
-const SUN_SEARCH_DAYS = 370;
-const MOON_SEARCH_DAYS = 31;
+// once a month. A planet can stay up there for years, and then has no next one here.
+const SUN_SEARCH = { days: 370, drift: 0.5 };
+const MOON_SEARCH = { days: 31, drift: 8 };
+const PLANET_SEARCH = {
+    mercury: { days: 370, drift: 1 },
+    venus: { days: 370, drift: 0.6 },
+    mars: { days: 370, drift: 0.4 },
+    jupiter: { days: 370, drift: 0.2 },
+    saturn: { days: 370, drift: 0.2 },
+};
 
 // ---------------------------------------------------------------- the solar day
 
@@ -598,28 +856,49 @@ const SYNODIC_MONTH = 29.530588853 * DAY;
 const elongation = (ms) => turn(moonAt(ms).longitude - sunAt(ms).longitude);
 
 /**
- * The moment near `guess` when the moon is `angle` ahead of the sun. Steps to where it would be at
- * the average pace, and again from there, until the steps are tiny.
+ * The moment near `guess` when `angleAt` is `angle`. It goes a full turn in about `period`. Steps to
+ * where it would be at that pace, and again from there, until the steps are tiny.
  */
-function phaseNear(angle, guess) {
+function angleNear(angleAt, angle, guess, period) {
     let at = guess;
     for (let i = 0; i < 30; i++) {
-        const step = (halfTurn(angle - elongation(at)) / 360) * SYNODIC_MONTH;
+        const step = (halfTurn(angle - angleAt(at)) / 360) * period;
         at += step;
         if (Math.abs(step) < SECOND / 10) break;
     }
     return at;
 }
 
-/** The next time the moon is `angle` ahead of the sun. */
-const nextPhase = (angle, now) =>
-    phaseNear(
+/** The next time after `now` that `angleAt` is `angle`. */
+const nextAngle = (angleAt, angle, now, period) =>
+    angleNear(
+        angleAt,
         angle,
-        now + (turn(angle - elongation(now)) / 360) * SYNODIC_MONTH
+        now + (turn(angle - angleAt(now)) / 360) * period,
+        period
     );
 
+/** The next time the moon is `angle` ahead of the sun. */
+const nextPhase = (angle, now) =>
+    nextAngle(elongation, angle, now, SYNODIC_MONTH);
+
 const lastNewMoon = (now) =>
-    phaseNear(0, now - (elongation(now) / 360) * SYNODIC_MONTH);
+    angleNear(
+        elongation,
+        0,
+        now - (elongation(now) / 360) * SYNODIC_MONTH,
+        SYNODIC_MONTH
+    );
+
+// A full moon closer than this is commonly called a supermoon. There is no official definition.
+const SUPERMOON_KM = 360000;
+
+/** The next full moon that is a supermoon. They come a few in a row, about every 14 months. */
+function nextSupermoon(now) {
+    let at = nextPhase(180, now);
+    while (moonAt(at).distanceKm >= SUPERMOON_KM) at = nextPhase(180, at + DAY);
+    return at;
+}
 
 /** The part of the moon's disc that's lit, 0 to 1 (ch. 48). */
 function illuminated(ms) {
@@ -662,3 +941,181 @@ function phaseOf(now, day) {
         quarter(day.start) === atEnd ? 2 * quarter(now) + 1 : 2 * atEnd
     ];
 }
+
+// ---------------------------------------------------------------- the seasons
+
+const YEAR = 365.2422 * DAY; // from one March equinox to the next
+
+/** The next time the sun is at one of two longitudes (ch. 27): `first`, or opposite it. */
+const nextSeason = (first, now) =>
+    Math.min(
+        ...[first, first + 180].map((longitude) =>
+            nextAngle((ms) => sunAt(ms).longitude, longitude, now, YEAR)
+        )
+    );
+
+/** Day and night are about equally long: the sun crosses the equator, in March and September. */
+const nextEquinox = (now) => nextSeason(0, now);
+/** The longest or shortest day: the sun is furthest from the equator, in June and December. */
+const nextSolstice = (now) => nextSeason(90, now);
+
+// ---------------------------------------------------------------- eclipses
+
+// In a solar eclipse the moon covers the sun, and in a lunar one the Earth's shadow covers the moon.
+// Both come down to one disc in front of another. A "view" says how the two are at a moment, in
+// degrees: how far `apart` their centres are, the `radius` of the one that is covered, and the
+// radius of the one that `covers` it.
+
+/** Degrees between two points on a sphere, given like longitude and latitude (ch. 17). */
+const separation = (longitude1, latitude1, longitude2, latitude2) =>
+    2 *
+    asin(
+        Math.sqrt(
+            sin((latitude2 - latitude1) / 2) ** 2 +
+                cos(latitude1) *
+                    cos(latitude2) *
+                    sin((longitude2 - longitude1) / 2) ** 2
+        )
+    );
+
+/** The moon in front of the sun. The moon is so close that this differs a lot from place to place. */
+const solarView = (place) => (ms) => {
+    const sun = skyPosition(sunAt, place, ms);
+    const moon = skyPosition(moonAt, place, ms);
+    return {
+        apart: separation(
+            sun.azimuth,
+            sun.altitude,
+            moon.azimuth,
+            moon.altitude
+        ),
+        radius: sun.radius,
+        covers: moon.radius,
+    };
+};
+
+/**
+ * The full shadow of the Earth in front of the moon (ch. 54). It is the same for everyone who sees the
+ * moon, so this is from the centre of the Earth. The half-shadow around it hardly shows, and is left
+ * out: an eclipse in that alone doesn't count here.
+ */
+function lunarView(ms) {
+    const sun = sunAt(ms);
+    const moon = moonAt(ms);
+    // How large the Earth looks from the moon and from the sun. The air makes its shadow 1% wider.
+    const earthFromMoon = asin(EARTH_RADIUS_KM / moon.distanceKm);
+    const earthFromSun = asin(EARTH_RADIUS_KM / sun.distanceKm);
+    return {
+        // The shadow is right opposite the sun.
+        apart: separation(
+            sun.longitude + 180,
+            0,
+            moon.longitude,
+            moon.latitude
+        ),
+        radius: asin(moon.radiusKm / moon.distanceKm),
+        covers:
+            1.01 * earthFromMoon +
+            earthFromSun -
+            asin(sun.radiusKm / sun.distanceKm),
+    };
+}
+
+/** The part of a disc's area that is covered, 0 to 1. */
+function coverage({ apart, radius, covers }) {
+    if (apart >= radius + covers) return 0;
+    if (apart <= Math.abs(radius - covers))
+        return Math.min(1, (covers / radius) ** 2);
+    // The overlap is two slices, one of each disc, that meet along a straight line.
+    const slice = (r, other) => {
+        const half = Math.acos(
+            (apart * apart + r * r - other * other) / (2 * apart * r)
+        );
+        return r * r * (half - Math.sin(2 * half) / 2);
+    };
+    return (
+        (slice(radius, covers) + slice(covers, radius)) /
+        (Math.PI * radius * radius)
+    );
+}
+
+/** Whether the disc is covered whole, all but a ring, or in part. */
+function eclipseType({ apart, radius, covers }) {
+    if (covers - radius >= apart) return "total";
+    return radius - covers >= apart ? "annular" : "partial";
+}
+
+/**
+ * The eclipse around a new or full moon, as far as it can be seen: from when it starts, or the body
+ * rises, to when it ends, or the body sets. Undefined if there is none, or it's all below the horizon.
+ */
+function visibleEclipse(viewAt, horizon, near) {
+    // Above zero while the discs touch.
+    const overlap = (ms) => {
+        const { apart, radius, covers } = viewAt(ms);
+        return radius + covers - apart;
+    };
+    // Where the moon seems to be depends on the place, so the middle can be hours from new moon.
+    const STEP = 10 * MINUTE;
+    let middle = near;
+    let most = -Infinity;
+    for (let at = near - 5 * HOUR; at <= near + 5 * HOUR; at += STEP) {
+        const value = overlap(at);
+        if (value > most) {
+            most = value;
+            middle = at;
+        }
+    }
+    middle = extremeBetween(overlap, middle - STEP, middle + STEP, 1);
+    if (overlap(middle) <= 0) return undefined;
+    // No eclipse lasts eight hours.
+    const start = zeroBetween(overlap, middle - 4 * HOUR, middle);
+    const end = zeroBetween(overlap, middle, middle + 4 * HOUR);
+
+    // The stretches of it that the body is up. There is seldom more than one; take the best.
+    const stretches = [];
+    let from = horizon(start) > 0 ? start : undefined;
+    for (const { at, rising } of crossings(horizon, start, end)) {
+        if (rising) from = at;
+        else if (from !== undefined) {
+            stretches.push({ start: from, end: at });
+            from = undefined;
+        }
+    }
+    if (from !== undefined) stretches.push({ start: from, end });
+    const seen = stretches.map((stretch) => {
+        const peak = Math.max(stretch.start, Math.min(stretch.end, middle));
+        const view = viewAt(peak);
+        return {
+            ...stretch,
+            peak,
+            type: eclipseType(view),
+            coverage: coverage(view),
+        };
+    });
+    return seen.sort((a, b) => b.coverage - a.coverage)[0];
+}
+
+const ECLIPSE_SEARCH = 15 * YEAR;
+
+/**
+ * The next eclipse that can be seen from a place, or the one going on. They come at new moon
+ * (`angle` 0) or full moon (180), but only if the moon is then close to the ecliptic, where the sun and
+ * the shadow are: within `closest` degrees.
+ */
+function nextEclipse(angle, closest, viewAt, horizon, now) {
+    let at = nextPhase(angle, now - 6 * HOUR);
+    while (at < now + ECLIPSE_SEARCH) {
+        if (Math.abs(moonAt(at).latitude) < closest) {
+            const eclipse = visibleEclipse(viewAt, horizon, at);
+            if (eclipse && eclipse.end > now) return eclipse;
+        }
+        at = nextPhase(angle, at + DAY);
+    }
+    return undefined;
+}
+
+const nextSolarEclipse = (place, now) =>
+    nextEclipse(0, 1.6, solarView(place), aboveHorizon(sunAt, place), now);
+const nextLunarEclipse = (place, now) =>
+    nextEclipse(180, 1.1, lunarView, aboveHorizon(moonAt, place), now);
