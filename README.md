@@ -249,7 +249,7 @@ So a watchface can't count on an answer every five minutes, on any phone. The wa
 
 ### What it costs
 
-Every property of a source takes at most some tens of milliseconds for one place, but the next eclipse up to a quarter of a second, as it can be years away (measured with Node on a Mac, without its compiler, as an iPhone app runs scripts). Messages to the watch cost more, as each uses the radio and wakes the watch. Ask only for the properties you need, and only send the watch what changes what it shows.
+Every property of a source takes at most some tens of milliseconds for one place, but up to a quarter of a second for the next eclipse, which can be years away (measured with Node on a Mac, without its compiler, as an iPhone app runs scripts). Messages to the watch cost more, as each uses the radio and wakes the watch. Ask only for the properties you need, and only send the watch what changes what it shows.
 
 ## Accuracy
 
