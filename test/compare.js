@@ -15,12 +15,35 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const POSITION = 0.1; // degrees
 
+/** When a reference case is, to name its tests by, and what ask() needs to answer for it. */
+function setup({ now, place, latitude, longitude }) {
+    const host = { now: Math.round(now * 1000) };
+    // What is the same everywhere has no place.
+    if (place) host.locations = [location("here", place, latitude, longitude)];
+    return { when: new Date(host.now).toISOString().slice(0, 16), host };
+}
+
+/** What a source says about the only place there is, or about the whole sky. */
+async function propertiesOf(category, item, host) {
+    const { instances } = await ask({ category, item }, host);
+    return instances[0].properties;
+}
+
 const worst = {}; // the largest difference seen for each name
-function near(name, actual, expected, tolerance) {
-    const off = Math.abs(actual - expected);
+function near(
+    name,
+    actual,
+    expected,
+    tolerance,
+    off = Math.abs(actual - expected)
+) {
     worst[name] = Math.max(worst[name] || 0, off);
     assert.ok(off <= tolerance, `${name}: ${actual}, DE440 says ${expected}`);
 }
+
+/** The same for angles, where 359.9 is close to 0. `scale` is what a degree of difference counts for. */
+const nearAngle = (name, actual, expected, tolerance, scale = 1) =>
+    near(name, actual, expected, tolerance, apart(actual, expected) * scale);
 
 function moment(name, property, expected, tolerance = MINUTE) {
     if (expected === null)
@@ -63,16 +86,17 @@ function sky(body, p, expected) {
     );
     // Near the zenith a tiny shift swings the azimuth and hour angle round: compare on the sky.
     const squeeze = Math.cos((expected.altitude * Math.PI) / 180);
-    near(
+    nearAngle(
         `${body} azimuth`,
-        apart(p.azimuth.numericValue.value, expected.azimuth) * squeeze,
-        0,
-        POSITION
+        p.azimuth.numericValue.value,
+        expected.azimuth,
+        POSITION,
+        squeeze
     );
-    near(
+    nearAngle(
         `${body} hour angle`,
-        apart(p.hour_angle.numericValue.value, expected.hour_angle),
-        0,
+        p.hour_angle.numericValue.value,
+        expected.hour_angle,
         POSITION
     );
 }
@@ -89,12 +113,13 @@ module.exports = {
     DAY,
     POSITION,
     ask,
-    location,
     cases,
     skies,
+    setup,
+    propertiesOf,
     near,
+    nearAngle,
     moment,
     within,
-    apart,
     sky,
 };

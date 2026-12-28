@@ -60,7 +60,8 @@ const SIGNS = [
     { code: "pisces", short: "Pis", long: "Pisces" },
 ];
 
-const signOf = (longitude) => SIGNS[Math.floor(turn(longitude) / 30) % 12];
+/** The sign of a longitude, 0 <= longitude < 360. */
+const signOf = (longitude) => SIGNS[Math.floor(longitude / 30)];
 
 // Pluto can take 30 years to pass a sign, and the table in astronomy.js ends in 2050.
 const SIGN_SEARCH = 30 * YEAR;
@@ -70,10 +71,11 @@ const SIGN_STEP = 10 * DAY;
 const SLOW_SIGN_STEP = 40 * DAY;
 
 /**
- * When a body next enters another sign, and which: { at, sign }. A planet that goes backwards can
+ * When one of BODIES next enters another sign, and which: { at, sign }. A planet that goes backwards can
  * enter the one it came from, and even turn round soon after, so its turning points are checked too.
  */
-function nextSign(bodyAt, now, step = SIGN_STEP) {
+function nextSign({ at: bodyAt, slow }, now) {
+    const step = slow ? SLOW_SIGN_STEP : SIGN_STEP;
     const signAt = (ms) => signOf(bodyAt(ms).longitude);
     const sign = signAt(now);
     let backwards = isRetrograde(bodyAt, now);
@@ -88,11 +90,7 @@ function nextSign(bodyAt, now, step = SIGN_STEP) {
         let start = from;
         for (const stop of stops) {
             if (signAt(stop) !== sign) {
-                const at = changeBetween(
-                    (ms) => signAt(ms) === sign,
-                    start,
-                    stop
-                );
+                const at = changeBetween(signAt, start, stop);
                 return { at, sign: signAt(at) };
             }
             start = stop;
@@ -119,15 +117,13 @@ const STATION_SEARCH = 800 * DAY;
 const STATION_STEP = 5 * DAY;
 
 /** When a planet next turns: starts to go backwards, or forwards again. Astrology calls it a station. */
-function nextStation(bodyAt, now) {
-    const backwards = (ms) => isRetrograde(bodyAt, ms);
-    const before = backwards(now);
-    for (let from = now; from < now + STATION_SEARCH; from += STATION_STEP) {
-        if (backwards(from + STATION_STEP) !== before)
-            return changeBetween(backwards, from, from + STATION_STEP);
-    }
-    return undefined;
-}
+const nextStation = (bodyAt, now) =>
+    nextChange(
+        (ms) => isRetrograde(bodyAt, ms),
+        now,
+        now + STATION_SEARCH,
+        STATION_STEP
+    );
 
 // ---------------------------------------------------------------- the ascendant
 
@@ -150,30 +146,21 @@ function ascendant(place, ms) {
 }
 
 /**
- * The signs that rise next, in order, and when each starts to: a list of { at, sign }. It has those of
- * the next 24 hours and the first one after, so that it is known all that time when a sign ends.
+ * The signs that rise next, in order, and when each starts to, as { at, sign }. It gives those of the
+ * next 24 hours and the first one after, so that it is known all that time when a sign ends. Like
+ * crossings(), it finds the next one only when asked for it.
  *
  * A sign takes some two hours, but far north or south some pass in minutes and others don't rise at
  * all. The next day goes almost the same way, so that first one after comes within two days.
  */
-function upcomingAscendants(place, now) {
+function* upcomingAscendants(place, now) {
     const signAt = (ms) => signOf(ascendant(place, ms));
-    const changes = [];
-    let sign = signAt(now);
-    let from = now;
-    while (from < now + 2 * DAY) {
-        const to = from + MINUTE;
-        if (signAt(to) === sign) {
-            from = to;
-            continue;
-        }
-        const at = changeBetween(signAt, from, to);
-        sign = signAt(at);
-        changes.push({ at, sign });
-        if (at >= now + DAY) break;
-        from = at; // not `to`: another sign may start before that
+    let at = now;
+    while (at < now + DAY) {
+        at = nextChange(signAt, at, now + 2 * DAY, MINUTE);
+        if (at === undefined) return;
+        yield { at, sign: signAt(at) };
     }
-    return changes;
 }
 
 // ---------------------------------------------------------------- planetary hours
@@ -246,6 +233,9 @@ const ASPECTS = [
     { code: "opposition", short: "Opp", long: "opposite", angle: 180, orb: 6 },
 ];
 
+// The largest orb that any aspect can have.
+const WIDEST_ORB = Math.max(...ASPECTS.map(({ orb }) => orb));
+
 const EXACT_SEARCH_DAYS = 370;
 
 /**
@@ -255,22 +245,19 @@ const EXACT_SEARCH_DAYS = 370;
  */
 function aspectsAt(now) {
     const names = Object.keys(BODIES);
-    const longitudes = names.map((name) => BODIES[name].at(now).longitude);
     const found = [];
     names.forEach((first, i) => {
-        names.slice(i + 1).forEach((second, j) => {
-            const ahead = halfTurn(longitudes[i] - longitudes[i + 1 + j]);
+        for (const second of names.slice(i + 1)) {
+            const aheadAt = (ms) =>
+                BODIES[first].at(ms).longitude -
+                BODIES[second].at(ms).longitude;
+            const ahead = halfTurn(aheadAt(now));
             for (const aspect of ASPECTS) {
                 if (Math.abs(Math.abs(ahead) - aspect.angle) > aspect.orb)
                     continue;
                 // The same angle, with the sign that says which of the two is ahead.
                 const angle = ahead < 0 ? -aspect.angle : aspect.angle;
-                const offAt = (ms) =>
-                    halfTurn(
-                        BODIES[first].at(ms).longitude -
-                            BODIES[second].at(ms).longitude -
-                            angle
-                    );
+                const offAt = (ms) => halfTurn(aheadAt(ms) - angle);
                 const off = offAt(now);
                 const pace = offAt(now + HOUR / 2) - offAt(now - HOUR / 2);
                 const applying = off * pace < 0;
@@ -284,7 +271,7 @@ function aspectsAt(now) {
                         exactAspect(offAt, aspect.orb, now, applying ? 1 : -1),
                 });
             }
-        });
+        }
     });
     return found.sort((a, b) => a.off - b.off);
 }
@@ -315,7 +302,7 @@ function exactAspect(offAt, orb, now, direction) {
 function voidOfCourse(now) {
     const signAt = (ms) => signOf(moonAt(ms).longitude);
     const sign = signAt(now);
-    const end = nextSign(moonAt, now).at;
+    const end = nextSign(BODIES.moon, now).at;
     // The moon passes a sign in two and a half days at most.
     const entered = changeBetween(
         (ms) => signAt(ms) === sign,

@@ -25,25 +25,31 @@ const DAILY_COUNT = 7; // days in daily_sunrise and daily_sunset, today first
 
 const round = (value, decimals) => Number(value.toFixed(decimals)) || 0; // || 0: no "-0"
 
-const text = (short, long) => ({
+const text = (short, long = short) => ({
     shortText: { text: short },
     longText: { text: long },
 });
 
-/** A moment, in seconds since 1970, or nothing if it doesn't happen. */
+/** Pebble counts moments in seconds since 1970. */
+const epochSeconds = (ms) => Math.round(ms / SECOND);
+
+/** A moment, or nothing if it doesn't happen. */
 const timestamp = (ms) =>
-    ms === undefined
-        ? undefined
-        : { timestamp: { value: Math.round(ms / SECOND) } };
+    ms === undefined ? undefined : { timestamp: { value: epochSeconds(ms) } };
 
 /** An angle: to 0.01 degrees as a number, and in whole degrees as text. */
 function angle(value, min, max) {
     const whole = round(value, 0) + "°";
     return {
         numericValue: { value: round(value, 2), unit: "°", min, max },
-        ...text(whole, whole),
+        ...text(whole),
     };
 }
+
+/** An angle all the way round, as a number. The % 360 is for 359.999, which rounds to 360: that's 0. */
+const fullCircle = (value) => ({
+    numericValue: { value: round(value, 2) % 360, unit: "°", min: 0, max: 360 },
+});
 
 const COMPASS = [
     ["N", "North"],
@@ -66,16 +72,11 @@ const COMPASS = [
 
 const compassPoint = (azimuth) => COMPASS[Math.round(azimuth / 22.5) % 16];
 
-/** Like angle(), with the compass point. The % 360 is for 359.9, which rounds to 360: that's 0. */
+/** A direction, with the compass point. */
 function azimuthShapes(azimuth) {
     const whole = (Math.round(azimuth) % 360) + "°";
     return {
-        numericValue: {
-            value: round(azimuth, 2) % 360,
-            unit: "°",
-            min: 0,
-            max: 360,
-        },
+        ...fullCircle(azimuth),
         ...text(whole, whole + " " + compassPoint(azimuth)[0]),
     };
 }
@@ -100,11 +101,11 @@ function duration(ms) {
 function daily(start, moments) {
     return {
         series: {
-            start: Math.round(start / SECOND),
+            start: epochSeconds(start),
             stepSec: DAY / SECOND,
             timestamp: {
                 values: moments.map((ms) =>
-                    ms === undefined ? null : Math.round(ms / SECOND)
+                    ms === undefined ? null : epochSeconds(ms)
                 ),
             },
         },
@@ -130,7 +131,7 @@ function percentage(part) {
             min: 0,
             max: 100,
         },
-        ...text(whole, whole),
+        ...text(whole),
     };
 }
 
@@ -168,15 +169,18 @@ const hemisphere = (place) =>
     place.latitude < 0 ? text("S", "Southern") : text("N", "Northern");
 
 /** What the sun, the moon and the planets all say about where the body is now. */
-const positionProperties = (position) => ({
-    altitude: () => angle(position().altitude, -90, 90),
-    azimuth: () => azimuthShapes(position().azimuth),
-    direction: () => text(...compassPoint(position().azimuth)),
-    hour_angle: () => angle(position().hourAngle, -180, 180),
-});
+function positionProperties(bodyAt, place, now) {
+    const position = lazy(() => skyPosition(bodyAt, place, now));
+    return {
+        altitude: () => angle(position().altitude, -90, 90),
+        azimuth: () => azimuthShapes(position().azimuth),
+        direction: () => text(...compassPoint(position().azimuth)),
+        hour_angle: () => angle(position().hourAngle, -180, 180),
+    };
+}
 
 /** The longest, such as Mercury, has just the seven letters that fit a short text. */
-const bodyName = (name) => text(BODIES[name].long, BODIES[name].long);
+const bodyName = (name) => text(BODIES[name].long);
 
 const upOrDown = (isUp) =>
     either(isUp, ["Up", "Above the horizon"], ["Down", "Below the horizon"]);
@@ -186,10 +190,12 @@ const upOrDown = (isUp) =>
 const PLACE_SOURCES = {
     "astronomy/sun"(place, now) {
         const horizon = aboveHorizon(sunAt, place);
-        const noon = solarNoon(place, now);
-        const today = lazy(() => sunDay(horizon, solarDay(noon)));
+        const day = solarDay(place, now);
+        const today = lazy(() => sunDay(horizon, day));
+        const daysFromToday = (days) =>
+            sunDay(horizon, solarDay(place, day.noon + days * DAY));
         const above = (altitude) =>
-            lazy(() => sunDay(sunAbove(altitude, place), solarDay(noon)));
+            lazy(() => sunDay(sunAbove(altitude, place), day));
         const civil = above(CIVIL_TWILIGHT);
         const nautical = above(NAUTICAL_TWILIGHT);
         const astronomical = above(ASTRONOMICAL_TWILIGHT);
@@ -197,21 +203,15 @@ const PLACE_SOURCES = {
         const goldenHigh = above(GOLDEN_HIGH);
         const week = lazy(() =>
             Array.from({ length: DAILY_COUNT }, (_, i) =>
-                i === 0
-                    ? today()
-                    : sunDay(
-                          horizon,
-                          solarDay(solarNoon(place, noon + i * DAY))
-                      )
+                i === 0 ? today() : daysFromToday(i)
             )
         );
-        const next = (rising) =>
-            timestamp(nextCrossing(horizon, now, SUN_SEARCH, rising));
+        const { next } = risings(horizon, day, now, SUN_SEARCH);
         return {
             hemisphere: () => hemisphere(place),
             sunrise: () => timestamp(today().rise),
             sunset: () => timestamp(today().set),
-            solar_noon: () => timestamp(noon),
+            solar_noon: () => timestamp(day.noon),
             civil_dawn: () => timestamp(civil().rise),
             civil_dusk: () => timestamp(civil().set),
             nautical_dawn: () => timestamp(nautical().rise),
@@ -226,29 +226,27 @@ const PLACE_SOURCES = {
             next_sunrise: () => next(true),
             next_sunset: () => next(false),
             day_length: () => duration(today().above),
-            day_length_change() {
-                const yesterday = solarDay(solarNoon(place, noon - DAY));
-                return change(today().above - sunDay(horizon, yesterday).above);
-            },
+            day_length_change: () =>
+                change(today().above - daysFromToday(-1).above),
             next_equinox: () => timestamp(nextEquinox(now)),
             next_solstice: () => timestamp(nextSolstice(now)),
             is_up: () => upOrDown(horizon(now) > 0),
-            ...positionProperties(lazy(() => skyPosition(sunAt, place, now))),
+            ...positionProperties(sunAt, place, now),
             daily_sunrise: () =>
                 daily(
-                    solarDay(noon).start,
-                    week().map((day) => day.rise)
+                    day.start,
+                    week().map(({ rise }) => rise)
                 ),
             daily_sunset: () =>
                 daily(
-                    solarDay(noon).start,
-                    week().map((day) => day.set)
+                    day.start,
+                    week().map(({ set }) => set)
                 ),
         };
     },
 
     "astronomy/moon"(place, now) {
-        const day = solarDay(solarNoon(place, now));
+        const day = solarDay(place, now);
         const { first, next } = risings(
             aboveHorizon(moonAt, place),
             day,
@@ -276,8 +274,7 @@ const PLACE_SOURCES = {
             phase_code: () => code(phase().code),
             illumination: () => percentage(illuminated(now)),
             age() {
-                // At new moon itself, the search can end a moment after now.
-                const days = Math.max(0, now - lastNewMoon(now)) / DAY;
+                const days = (now - lastNewMoon(now)) / DAY;
                 return {
                     // The time from one new moon to the next varies between 29.2 and 29.9 days.
                     numericValue: {
@@ -300,7 +297,7 @@ const PLACE_SOURCES = {
                     ...text(thousands + "k km", thousands + ",000 km"),
                 };
             },
-            ...positionProperties(lazy(() => skyPosition(moonAt, place, now))),
+            ...positionProperties(moonAt, place, now),
         };
     },
 
@@ -329,14 +326,15 @@ const PLACE_SOURCES = {
     },
 
     "astronomy/solar_eclipse": (place, now) =>
-        eclipseProperties(lazy(() => nextSolarEclipse(place, now))),
+        eclipseProperties(() => nextSolarEclipse(place, now)),
 
     "astronomy/lunar_eclipse": (place, now) =>
-        eclipseProperties(lazy(() => nextLunarEclipse(place, now))),
+        eclipseProperties(() => nextLunarEclipse(place, now)),
 
     "astrology/location"(place, now) {
-        const upcoming = lazy(() => upcomingAscendants(place, now));
-        const next = () => upcoming()[0];
+        const upcoming = lazy(() => [...upcomingAscendants(place, now)]);
+        // Just the first is found much sooner than all of them.
+        const next = lazy(() => upcomingAscendants(place, now).next().value);
         const hour = lazy(() => planetaryHour(place, now) || {});
         const ruler = (name) => name && bodyName(name);
         return {
@@ -353,9 +351,7 @@ const PLACE_SOURCES = {
             upcoming_ascendant_changes: () => ({
                 series: {
                     timestamp: {
-                        values: upcoming().map((c) =>
-                            Math.round(c.at / SECOND)
-                        ),
+                        values: upcoming().map((c) => epochSeconds(c.at)),
                     },
                 },
             }),
@@ -368,12 +364,12 @@ const PLACE_SOURCES = {
 };
 
 // The planets that can be seen without a telescope, one source for each.
-const VISIBLE_PLANETS = ["mercury", "venus", "mars", "jupiter", "saturn"];
+const VISIBLE_PLANETS = Object.keys(PLANET_SEARCH);
 for (const name of VISIBLE_PLANETS) {
     const bodyAt = BODIES[name].at;
     PLACE_SOURCES["astronomy/" + name] = (place, now) => {
         const horizon = aboveHorizon(bodyAt, place);
-        const day = solarDay(solarNoon(place, now));
+        const day = solarDay(place, now);
         const { first, next } = risings(horizon, day, now, PLANET_SEARCH[name]);
         return {
             rise: () => first(true),
@@ -382,21 +378,22 @@ for (const name of VISIBLE_PLANETS) {
             next_set: () => next(false),
             is_up: () => upOrDown(horizon(now) > 0),
             distance() {
-                const au = bodyAt(now).distanceKm / AU_KM;
+                const { distanceKm } = bodyAt(now);
+                const au = distanceKm / AU_KM;
                 return {
                     numericValue: { value: round(au, 3), unit: "AU" },
                     ...text(
                         au.toFixed(1) + " AU",
-                        Math.round((au * AU_KM) / 1e6) + " million km"
+                        Math.round(distanceKm / 1e6) + " million km"
                     ),
                 };
             },
-            ...positionProperties(lazy(() => skyPosition(bodyAt, place, now))),
+            ...positionProperties(bodyAt, place, now),
         };
     };
 }
 
-/** When the moon or a planet rises and sets: the first time during `day`, and the next from `now`. */
+/** When a body rises and sets: the first time during `day`, and the next from `now`. */
 function risings(horizon, day, now, search) {
     const today = lazy(() => [...crossings(horizon, day.start, day.end)]);
     return {
@@ -408,23 +405,17 @@ function risings(horizon, day, now, search) {
     };
 }
 
-const ECLIPSE_TYPES = {
-    total: "Total",
-    annular: "Annular",
-    partial: "Partial",
-};
-
 /** Nothing at all if no eclipse is coming. */
-const eclipseProperties = (eclipse) => ({
-    start: () => eclipse() && timestamp(eclipse().start),
-    peak: () => eclipse() && timestamp(eclipse().peak),
-    end: () => eclipse() && timestamp(eclipse().end),
-    type() {
-        const type = eclipse() && ECLIPSE_TYPES[eclipse().type];
-        return type && text(type, type);
-    },
-    coverage: () => eclipse() && percentage(eclipse().coverage),
-});
+function eclipseProperties(find) {
+    const eclipse = lazy(() => find() || {});
+    return {
+        start: () => timestamp(eclipse().start),
+        peak: () => timestamp(eclipse().peak),
+        end: () => timestamp(eclipse().end),
+        type: () => eclipse().type && text(eclipse().type),
+        coverage: () => eclipse().type && percentage(eclipse().coverage),
+    };
+}
 
 // ---------------------------------------------------------------- the sources for the whole sky
 
@@ -443,36 +434,22 @@ const zodiac = (name, longitude) => {
             const minutes = Math.floor((degrees - whole) * 60);
             const { short, long } = signOf(at());
             return {
-                numericValue: {
-                    value: round(degrees, 2),
-                    unit: "°",
-                    min: 0,
-                    max: 30,
-                },
+                ...angle(degrees, 0, 30),
                 ...text(
                     whole + "° " + short,
                     whole + "° " + minutes + "′ " + long
                 ),
             };
         },
-        [name + "_longitude"]: () => ({
-            numericValue: {
-                value: round(at(), 2) % 360,
-                unit: "°",
-                min: 0,
-                max: 360,
-            },
-        }),
+        [name + "_longitude"]: () => fullCircle(at()),
     };
 };
 
 /** Where one of BODIES is in the zodiac. */
-function signProperties(bodyAt, slow, now) {
-    const next = lazy(() =>
-        nextSign(bodyAt, now, slow ? SLOW_SIGN_STEP : SIGN_STEP)
-    );
+function signProperties(body, now) {
+    const next = lazy(() => nextSign(body, now));
     return {
-        ...zodiac("sign", () => bodyAt(now).longitude),
+        ...zodiac("sign", () => body.at(now).longitude),
         next_sign: () => next() && sign(next().sign),
         next_sign_change: () => timestamp(next() && next().at),
     };
@@ -496,7 +473,7 @@ const SKY_SOURCES = {
                     first: () => bodyName(first),
                     second: () => bodyName(second),
                     aspect_code: () => code(aspect.code),
-                    orb: () => angle(off, 0, 6),
+                    orb: () => angle(off, 0, WIDEST_ORB),
                     is_applying: () =>
                         either(
                             applying,
@@ -508,9 +485,10 @@ const SKY_SOURCES = {
             })
         ),
 };
-for (const [name, { long, at, slow }] of Object.entries(BODIES)) {
+for (const [name, body] of Object.entries(BODIES)) {
+    const { long, at } = body;
     SKY_SOURCES["astrology/" + name] = (now) => {
-        const properties = signProperties(at, slow, now);
+        const properties = signProperties(body, now);
         if (name === "moon") {
             const empty = lazy(() => voidOfCourse(now));
             Object.assign(properties, {
@@ -642,7 +620,7 @@ function instance(id, available, wanted) {
  * and the user's complications may refer to instances by their place in the list.
  */
 const placeProperties = (place, source, now) => ({
-    name: () => (place.name ? text(place.name, place.name) : undefined),
+    name: () => (place.name ? text(place.name) : undefined),
     ...(place.position ? source(place.position, now) : {}),
 });
 

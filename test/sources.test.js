@@ -6,6 +6,7 @@ const { ask, location, manifest } = require("./host.js");
 
 const LONDON = location("id-london", "London", 51.5072, -0.1276);
 const SYDNEY = location("id-sydney", "Sydney", -33.8688, 151.2093);
+const TROMSO = location("id-tromso", "Tromso", 69.6492, 18.9553);
 const HERE = location("id-here", "Current Location");
 const STOCKHOLM = { latitude: 59.3293, longitude: 18.0686 };
 const NOW = Date.UTC(2026, 11, 26, 9);
@@ -22,7 +23,12 @@ test("serves the weather locations, in order and under their ids", async () => {
     });
     assert.deepEqual(ids(answer), ["id-sydney", "id-here", "id-london"]);
     assert.equal(answer.instances[2].properties.name.shortText.text, "London");
-    assert.equal(answer.validUntilMs, NOW + 300000);
+    // An answer holds until the app asks again, as the manifest tells it to.
+    const { suggestedRefreshIntervalSec } = manifest.plugin.sources.find(
+        ({ category, items }) =>
+            category === sun.category && items.includes(sun.item)
+    );
+    assert.equal(answer.validUntilMs, NOW + suggestedRefreshIntervalSec * 1000);
     assert.deepEqual(answer.calls.subscribed, [
         { category: "preferences", item: "weather_location" },
     ]);
@@ -193,8 +199,7 @@ test("tells the hemisphere, and the phase by a fixed code", async () => {
 });
 
 test("polar night has no sunrise today, a noon, and the next sunrise weeks away", async () => {
-    const tromso = location("t", "Tromso", 69.6492, 18.9553);
-    const { instances } = await ask(sun, { now: NOW, locations: [tromso] });
+    const { instances } = await ask(sun, { now: NOW, locations: [TROMSO] });
     const p = instances[0].properties;
     assert.equal(p.sunrise, undefined);
     assert.equal(p.day_length.numericValue.value, 0);
@@ -208,10 +213,9 @@ test("polar night has no sunrise today, a noon, and the next sunrise weeks away"
 });
 
 test("midnight sun is a 24 hour day", async () => {
-    const tromso = location("t", "Tromso", 69.6492, 18.9553);
     const { instances } = await ask(sun, {
         now: Date.UTC(2026, 5, 21),
-        locations: [tromso],
+        locations: [TROMSO],
     });
     assert.equal(instances[0].properties.day_length.shortText.text, "24h 0m");
     assert.equal(instances[0].properties.is_up.boolean.value, true);
@@ -241,10 +245,9 @@ test("gives as many aspects as an app asks for, the closest first", async () => 
 });
 
 test("polar day and night have no planetary hours, but an ascendant", async () => {
-    const tromso = location("t", "Tromso", 69.6492, 18.9553);
     const { instances } = await ask(
         { category: "astrology", item: "location" },
-        { now: NOW, locations: [tromso] }
+        { now: NOW, locations: [TROMSO] }
     );
     const p = instances[0].properties;
     for (const name of ["day_ruler", "hour_ruler", "hour_start", "hour_end"])

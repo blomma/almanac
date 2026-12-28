@@ -8,12 +8,13 @@ const {
     DAY,
     POSITION,
     ask,
-    location,
     cases,
     skies,
+    setup,
+    propertiesOf,
     near,
+    nearAngle,
     moment,
-    apart,
 } = require("./compare.js");
 
 // The planets are worked out more simply than the sun and moon. The slower one moves, the longer it
@@ -47,25 +48,14 @@ const SIGNS = [
 ];
 
 for (const c of cases) {
-    const when = new Date(c.now * 1000).toISOString().slice(0, 16);
-    const host = {
-        now: Math.round(c.now * 1000),
-        locations: [location("here", c.place, c.latitude, c.longitude)],
-    };
+    const { when, host } = setup(c);
 
     test(`ascendant and hours, ${c.place}, ${when}`, async () => {
-        const { instances } = await ask(
-            { category: "astrology", item: "location" },
-            host
-        );
-        const p = instances[0].properties;
-        near(
+        const p = await propertiesOf("astrology", "location", host);
+        nearAngle(
             "ascendant",
-            apart(
-                p.ascendant_longitude.numericValue.value,
-                c.location.ascendant
-            ),
-            0,
+            p.ascendant_longitude.numericValue.value,
+            c.location.ascendant,
             POSITION
         );
         moment(
@@ -102,20 +92,15 @@ for (const c of cases) {
 }
 
 for (const c of skies) {
-    const when = new Date(c.now * 1000).toISOString().slice(0, 16);
-    const host = { now: Math.round(c.now * 1000) };
+    const { when, host } = setup(c);
 
     for (const [name, expected] of Object.entries(c.bodies)) {
         test(`${name} in the zodiac, ${when}`, async () => {
-            const { instances } = await ask(
-                { category: "astrology", item: name },
-                host
-            );
-            const p = instances[0].properties;
-            near(
+            const p = await propertiesOf("astrology", name, host);
+            nearAngle(
                 `${name} longitude`,
-                apart(p.sign_longitude.numericValue.value, expected.longitude),
-                0,
+                p.sign_longitude.numericValue.value,
+                expected.longitude,
                 POSITION
             );
             assert.equal(

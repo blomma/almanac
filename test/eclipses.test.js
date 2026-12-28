@@ -2,22 +2,21 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { MINUTE, ask, location, cases, near, moment } = require("./compare.js");
+const {
+    MINUTE,
+    cases,
+    setup,
+    propertiesOf,
+    near,
+    moment,
+} = require("./compare.js");
 
 for (const c of cases) {
-    const when = new Date(c.now * 1000).toISOString().slice(0, 16);
-    const host = {
-        now: Math.round(c.now * 1000),
-        locations: [location("here", c.place, c.latitude, c.longitude)],
-    };
+    const { when, host } = setup(c);
 
     for (const kind of ["solar_eclipse", "lunar_eclipse"]) {
         test(`${kind}, ${c.place}, ${when}`, async () => {
-            const { instances } = await ask(
-                { category: "astronomy", item: kind },
-                host
-            );
-            const p = instances[0].properties;
+            const p = await propertiesOf("astronomy", kind, host);
             for (const event of ["start", "peak", "end"])
                 // When the discs only just touch, a hair's breadth is a minute.
                 moment(

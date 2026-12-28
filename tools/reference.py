@@ -169,7 +169,7 @@ def sky(body, place, now):
     hour_angle = np.degrees(apparent.hadec()[0].radians)
     return {
         "altitude": float(altitude.degrees), "azimuth": float(azimuth.degrees),
-        "hour_angle": float((hour_angle + 180) % 360 - 180),
+        "hour_angle": float(half_turn(hour_angle)),
     }
 
 
@@ -511,6 +511,7 @@ def case(place, text):
     lit = EARTH.at(instant(now)).observe(MOON).apparent().fraction_illuminated(SUN)
     last_new = [at for at, which in phases(now - 31, now) if which == 0][-1]
     ahead = phases(now, now + 31)
+    ascendants = upcoming_ascendants(place, now)
     return {
         "place": place, "latitude": PLACES[place][0], "longitude": PLACES[place][1],
         "now": utc(text).timestamp(),
@@ -550,8 +551,8 @@ def case(place, text):
         "solar_eclipse": next_eclipse("solar", place, now), "lunar_eclipse": next_eclipse("lunar", place, now),
         "location": {
             "ascendant": float(ascendant(place, now)),
-            "next_ascendant_change": unix(change(lambda at: sign(ascendant(place, at)), now, MINUTE / 2, 2)),
-            "upcoming_ascendants": upcoming_ascendants(place, now),
+            "next_ascendant_change": ascendants[0]["at"],
+            "upcoming_ascendants": ascendants,
             "hour": planetary_hour(place, now),
         },
     }

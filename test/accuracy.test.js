@@ -3,28 +3,20 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-    ask,
-    location,
     cases,
+    setup,
+    propertiesOf,
     near,
+    nearAngle,
     moment,
-    apart,
     sky,
 } = require("./compare.js");
 
 for (const c of cases) {
-    const when = new Date(c.now * 1000).toISOString().slice(0, 16);
-    const host = {
-        now: Math.round(c.now * 1000),
-        locations: [location("here", c.place, c.latitude, c.longitude)],
-    };
+    const { when, host } = setup(c);
 
     test(`sun, ${c.place}, ${when}`, async () => {
-        const { instances } = await ask(
-            { category: "astronomy", item: "sun" },
-            host
-        );
-        const p = instances[0].properties;
+        const p = await propertiesOf("astronomy", "sun", host);
         for (const name of [
             "solar_noon",
             "sunrise",
@@ -71,11 +63,7 @@ for (const c of cases) {
     });
 
     test(`moon, ${c.place}, ${when}`, async () => {
-        const { instances } = await ask(
-            { category: "astronomy", item: "moon" },
-            host
-        );
-        const p = instances[0].properties;
+        const p = await propertiesOf("astronomy", "moon", host);
         for (const name of [
             "moonrise",
             "moonset",
@@ -87,11 +75,13 @@ for (const c of cases) {
         ]) {
             moment(name, p[name], c.moon[name]);
         }
-        near(
+        // As a part of the whole turn, as it is served.
+        nearAngle(
             "phase",
-            apart(p.phase.numericValue.value * 360, c.moon.phase * 360) / 360,
-            0,
-            0.001
+            p.phase.numericValue.value * 360,
+            c.moon.phase * 360,
+            0.001,
+            1 / 360
         );
         near(
             "illumination",

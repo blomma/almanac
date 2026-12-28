@@ -188,4 +188,4 @@ function checkSeries({ start, stepSec, ...shapes }, declared, where) {
     }
 }
 
-module.exports = { ask, location, manifest, joined };
+module.exports = { ask, location, manifest };
